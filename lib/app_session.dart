@@ -59,14 +59,18 @@ class AppSession {
     return data;
   }
 
-  Future<CalendarData> loadCalendar() async {
+  Future<CalendarData> loadCalendar({
+    String? semesterLabel,
+    String? termStart,
+  }) async {
     if (demo) return DemoData.calendar();
     return jwxt.fetchCalendar(
       client!,
-      termStart: termStartOverride.isNotEmpty
-          ? termStartOverride
-          : (schedule?.termStartDate ?? ''),
-      semesterLabel: schedule?.currentSemester?.label,
+      termStart: termStart ??
+          (termStartOverride.isNotEmpty
+              ? termStartOverride
+              : (schedule?.termStartDate ?? '')),
+      semesterLabel: semesterLabel ?? schedule?.currentSemester?.label,
     );
   }
 

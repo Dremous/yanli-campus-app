@@ -89,7 +89,10 @@ class _ScheduleViewState extends State<ScheduleView> {
   }
 
   List<Semester> _visibleSemesters(ScheduleData data) {
-    return data.semesters.where((s) => !s.isThirdTerm).toList(growable: false);
+    final current = data.currentSemester;
+    return data.semesters
+        .where((s) => !s.isThirdTerm && (current == null || !s.isAfter(current)))
+        .toList(growable: false);
   }
 
   @override

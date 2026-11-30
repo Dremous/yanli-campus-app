@@ -86,6 +86,24 @@ class Semester {
   }
 
   bool get isThirdTerm => termNumber == 3;
+
+  /// 学年起始年份，如 `2026|3` 和 `2026-2027-3` 都返回 2026。
+  int get academicYearStart {
+    final parts = value.split('|');
+    if (parts.length == 2) {
+      final year = int.tryParse(parts.first);
+      if (year != null) return year;
+    }
+    final match = RegExp(r'(\d{4})').firstMatch(value);
+    return int.tryParse(match?.group(1) ?? '') ?? 0;
+  }
+
+  /// 第 1 学期排在学年第 1 位，第 2 学期排第 2 位。
+  int get chronologicalIndex =>
+      academicYearStart * 2 + (termNumber == 2 ? 1 : 0);
+
+  bool isAfter(Semester other) =>
+      chronologicalIndex > other.chronologicalIndex;
 }
 
 class Section {

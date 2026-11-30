@@ -91,6 +91,10 @@ List<Semester> parseSemesters(Document doc) {
     if (semester.isThirdTerm) continue;
     out.add(semester);
   }
+  final current = out.where((s) => s.selected).toList();
+  if (current.isNotEmpty) {
+    out.removeWhere((s) => s.isAfter(current.first));
+  }
   return out;
 }
 
@@ -140,6 +144,10 @@ List<Semester> parseSemestersV9(Document doc) {
       if (semester.isThirdTerm) continue;
       out.add(semester);
     }
+  }
+  final current = out.where((s) => s.selected).toList();
+  if (current.isNotEmpty) {
+    out.removeWhere((s) => s.isAfter(current.first));
   }
   return out;
 }

@@ -11,6 +11,9 @@ class CalendarView extends StatelessWidget {
     required this.termStart,
     required this.currentWeek,
     required this.onRefresh,
+    required this.semesters,
+    this.semester,
+    required this.onSemesterChanged,
   });
 
   final CalendarData? data;
@@ -19,10 +22,21 @@ class CalendarView extends StatelessWidget {
   final String termStart;
   final int currentWeek;
   final Future<void> Function() onRefresh;
+  final List<Semester> semesters;
+  final String? semester;
+  final Future<void> Function(String semester) onSemesterChanged;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final values = semesters.map((s) => s.value).toSet();
+    final selected = values.contains(semester)
+        ? semester
+        : (semesters.isEmpty ? null : semesters.first.value);
+    final selectedLabel = semesters
+        .where((s) => s.value == selected)
+        .map((s) => s.label)
+        .toList();
 
     return SafeArea(
       child: RefreshIndicator(
@@ -78,12 +92,64 @@ class CalendarView extends StatelessWidget {
                             Text(
                               currentWeek > 0
                                   ? '当前第 $currentWeek 周 · 教学日历'
-                                  : '教学日历',
+                                  : (selectedLabel.isNotEmpty
+                                        ? selectedLabel.first
+                                        : '教学日历'),
                               style: TextStyle(
                                 fontSize: 13,
                                 color: scheme.onSurface.withValues(alpha: 0.55),
                               ),
                             ),
+                            if (semesters.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.school_outlined,
+                                    size: 17,
+                                    color: scheme.primary,
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        isExpanded: true,
+                                        value: selected,
+                                        borderRadius: BorderRadius.circular(12),
+                                        items: semesters
+                                            .map(
+                                              (s) => DropdownMenuItem<String>(
+                                                value: s.value,
+                                                child: Text(
+                                                  s.label,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            )
+                                            .toList(),
+                                        onChanged: loading
+                                            ? null
+                                            : (v) {
+                                                if (v == null) return;
+                                                onSemesterChanged(v);
+                                              },
+                                      ),
+                                    ),
+                                  ),
+                                  if (loading)
+                                    const Padding(
+                                      padding: EdgeInsets.only(left: 8),
+                                      child: SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -174,6 +240,27 @@ class _TableView extends StatelessWidget {
                     ),
                   ),
                 ],
+                if (data.rows.any(_isHolidayRow)) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.beach_access_outlined,
+                        size: 15,
+                        color: const Color(0xFF9A6B00),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '橙色行 = 法定假期 / 寒暑假',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: const Color(0xFF9A6B00),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -204,38 +291,7 @@ class _TableView extends StatelessWidget {
               ],
               rows: [
                 for (var i = 0; i < data.rows.length; i++)
-                  DataRow(
-                    color: _isCurrentWeek(data.rows[i])
-                        ? WidgetStatePropertyAll(
-                            scheme.primary.withValues(
-                              alpha: dark ? 0.12 : 0.07,
-                            ),
-                          )
-                        : null,
-                    cells: [
-                      for (final cell in data.rows[i])
-                        DataCell(
-                          Text(
-                            cell,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight:
-                                  _isCurrentWeek(data.rows[i]) &&
-                                      data.rows[i].isNotEmpty &&
-                                      data.rows[i].first == cell
-                                  ? FontWeight.w700
-                                  : FontWeight.w400,
-                              color:
-                                  _isCurrentWeek(data.rows[i]) &&
-                                      data.rows[i].isNotEmpty &&
-                                      data.rows[i].first == cell
-                                  ? scheme.primary
-                                  : scheme.onSurface.withValues(alpha: 0.72),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                  _calendarRow(context, data.rows[i]),
               ],
             ),
           ),
@@ -243,6 +299,46 @@ class _TableView extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  DataRow _calendarRow(BuildContext context, List<String> row) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final current = _isCurrentWeek(row);
+    final holiday = _isHolidayRow(row);
+    final rowColor = holiday
+        ? const Color(0xFFFFF3D6).withValues(alpha: dark ? 0.18 : 0.70)
+        : (current
+              ? scheme.primary.withValues(alpha: dark ? 0.12 : 0.07)
+              : null);
+    return DataRow(
+      color: rowColor == null ? null : WidgetStatePropertyAll(rowColor),
+      cells: [
+        for (var c = 0; c < row.length; c++)
+          DataCell(
+            Text(
+              row[c],
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight:
+                    (current && c == 0) ||
+                        (holiday && c == row.length - 1)
+                    ? FontWeight.w700
+                    : FontWeight.w400,
+                color: (current && c == 0)
+                    ? scheme.primary
+                    : (holiday && c == row.length - 1
+                          ? const Color(0xFF9A6B00)
+                          : scheme.onSurface.withValues(alpha: 0.72)),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  bool _isHolidayRow(List<String> row) {
+    return row.any((cell) => RegExp(r'假期|寒假|暑假').hasMatch(cell));
   }
 
   bool _isCurrentWeek(List<String> row) {

@@ -657,6 +657,8 @@ String? _termStartFor(int year, int term) {
     '2026-2': '2027-03-09',
     '2025-1': '2025-09-01',
     '2025-2': '2026-02-23',
+    '2024-1': '2024-08-26',
+    '2024-2': '2025-02-24',
   };
   return starts['$year-$term'];
 }
@@ -668,27 +670,33 @@ CalendarData _buildTermCalendar({
   String sourceUrl = '',
 }) {
   final start = parseDate(startText)!;
-  final weeks = term == 1 ? 21 : 20;
-  final holidayStart = DateTime(2026, 9, 25);
-  final holidayEnd = DateTime(2026, 10, 7);
-  final winterStart = DateTime(2027, 1, 26);
+  final weeks = _teachingWeeks(year, term);
+  final vacationStart = year == 2026 && term == 1
+      ? DateTime(2027, 1, 26)
+      : dateOfWeek(start, weeks + 1, 1);
+  final holidays = _holidaysFor(year, term);
 
   final rows = <List<String>>[];
   for (var w = 1; w <= weeks; w++) {
     final monday = start.add(Duration(days: (w - 1) * 7));
+    final sunday = monday.add(const Duration(days: 6));
     final days = [
       for (var d = 0; d < 7; d++) formatMd(monday.add(Duration(days: d))),
     ];
     final notes = <String>[];
     if (w == 1) notes.add('开学');
-    if (term == 1 && year == 2026) {
-      final sunday = monday.add(const Duration(days: 6));
-      if (!sunday.isBefore(holidayStart) && !monday.isAfter(holidayEnd)) {
-        notes.add('中秋/国庆假期');
+    for (final holiday in holidays) {
+      if (!holiday.end.isBefore(monday) && !holiday.start.isAfter(sunday)) {
+        notes.add(holiday.name);
       }
-      if (w == weeks) notes.add('寒假 ${formatMd(winterStart)} 起');
     }
-    if (term == 2 && w == weeks) notes.add('暑假');
+    if (w == weeks) {
+      notes.add(
+        term == 1
+            ? '寒假 ${formatDate(vacationStart)} 起'
+            : '暑假 ${formatDate(vacationStart)} 起',
+      );
+    }
     rows.add(['第$w周', ...days, notes.join('；')]);
   }
 
@@ -703,6 +711,63 @@ CalendarData _buildTermCalendar({
   );
 }
 
+int _teachingWeeks(int year, int term) {
+  // 2026-2027 第一学期教务处安排 21 周，其余学期按 20 周教学周生成。
+  return year == 2026 && term == 1 ? 21 : 20;
+}
+
+class _CalendarHoliday {
+  const _CalendarHoliday(this.name, this.start, this.end);
+
+  final String name;
+  final DateTime start;
+  final DateTime end;
+}
+
+List<_CalendarHoliday> _holidaysFor(int year, int term) {
+  if (year == 2024 && term == 1) {
+    return [
+      _CalendarHoliday('中秋节假期', DateTime(2024, 9, 15), DateTime(2024, 9, 17)),
+      _CalendarHoliday('国庆节假期', DateTime(2024, 10, 1), DateTime(2024, 10, 7)),
+      _CalendarHoliday('元旦假期', DateTime(2025, 1, 1), DateTime(2025, 1, 1)),
+    ];
+  }
+  if (year == 2024 && term == 2) {
+    return [
+      _CalendarHoliday('清明节假期', DateTime(2025, 4, 4), DateTime(2025, 4, 6)),
+      _CalendarHoliday('劳动节假期', DateTime(2025, 5, 1), DateTime(2025, 5, 5)),
+      _CalendarHoliday('端午节假期', DateTime(2025, 5, 31), DateTime(2025, 6, 2)),
+    ];
+  }
+  if (year == 2025 && term == 1) {
+    return [
+      _CalendarHoliday('国庆/中秋假期', DateTime(2025, 10, 1), DateTime(2025, 10, 8)),
+      _CalendarHoliday('元旦假期', DateTime(2026, 1, 1), DateTime(2026, 1, 1)),
+    ];
+  }
+  if (year == 2025 && term == 2) {
+    return [
+      _CalendarHoliday('清明节假期', DateTime(2026, 4, 4), DateTime(2026, 4, 6)),
+      _CalendarHoliday('劳动节假期', DateTime(2026, 5, 1), DateTime(2026, 5, 5)),
+      _CalendarHoliday('端午节假期', DateTime(2026, 6, 19), DateTime(2026, 6, 21)),
+    ];
+  }
+  if (year == 2026 && term == 1) {
+    return [
+      _CalendarHoliday('中秋节假期', DateTime(2026, 9, 25), DateTime(2026, 9, 27)),
+      _CalendarHoliday('国庆节假期', DateTime(2026, 10, 1), DateTime(2026, 10, 7)),
+      _CalendarHoliday('元旦假期', DateTime(2027, 1, 1), DateTime(2027, 1, 1)),
+    ];
+  }
+  if (year == 2026 && term == 2) {
+    return [
+      _CalendarHoliday('清明节假期', DateTime(2027, 4, 3), DateTime(2027, 4, 5)),
+      _CalendarHoliday('劳动节假期', DateTime(2027, 5, 1), DateTime(2027, 5, 5)),
+      _CalendarHoliday('端午节假期', DateTime(2027, 6, 9), DateTime(2027, 6, 9)),
+    ];
+  }
+  return const [];
+}
 const gradePagePath =
     '/jwglxt/cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005&layout=default';
 

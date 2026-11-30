@@ -40,6 +40,7 @@ class _HomePageState extends State<HomePage> {
   String? _calendarError;
   String? _gradeError;
   String _termStartOverride = '';
+  String? _calendarSemester;
   bool _checkingUpdate = false;
   String _updateMessage = '';
 
@@ -58,6 +59,9 @@ class _HomePageState extends State<HomePage> {
         widget.session.termStartOverride = _termStartOverride;
         _schedule = DemoData.schedule();
         _calendar = DemoData.calendar();
+        _calendarSemester =
+            _semesterValueFromCalendar(_calendar) ??
+            _schedule?.currentSemester?.value;
         _grades = DemoData.grades();
       });
       return;
@@ -78,6 +82,9 @@ class _HomePageState extends State<HomePage> {
       widget.session.termStartOverride = _termStartOverride;
       _schedule = cachedSchedule;
       _calendar = cachedCalendar;
+      _calendarSemester =
+          _semesterValueFromCalendar(_calendar) ??
+          cachedSchedule?.currentSemester?.value;
       _grades = cachedGrades;
     });
   }
@@ -100,8 +107,15 @@ class _HomePageState extends State<HomePage> {
         );
       }
       if (!mounted) return;
+      final visible = _visibleCalendarSemesters(data);
+      final selected = _calendarSemester;
+      final nextCalendarSemester =
+          selected != null && visible.any((s) => s.value == selected)
+          ? selected
+          : data.currentSemester?.value;
       setState(() {
         _schedule = data;
+        _calendarSemester = nextCalendarSemester;
         _loadingSchedule = false;
       });
     } on JwxtException catch (e) {
@@ -123,19 +137,32 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _loadCalendar() async {
+  Future<void> _loadCalendar({String? semester}) async {
     if (_loadingCalendar) return;
+    final target =
+        semester ?? _calendarSemester ?? _schedule?.currentSemester?.value;
     setState(() {
       _loadingCalendar = true;
       _calendarError = null;
+      _calendarSemester = target;
     });
     try {
       await widget.session.ensureLoggedIn();
-      final data = await widget.session.loadCalendar();
+      final visible = _visibleCalendarSemesters();
+      final selected = target == null
+          ? const <Semester>[]
+          : visible.where((s) => s.value == target).toList();
+      final isCurrent =
+          target == null || target == _schedule?.currentSemester?.value;
+      final data = await widget.session.loadCalendar(
+        semesterLabel: selected.isEmpty ? null : selected.first.label,
+        termStart: isCurrent ? _effectiveTermStart : '',
+      );
       await CacheStore.saveCalendar(widget.session.username, data);
       if (!mounted) return;
       setState(() {
         _calendar = data;
+        _calendarSemester = _semesterValueFromCalendar(data) ?? target;
         _loadingCalendar = false;
       });
     } on JwxtException catch (e) {
@@ -281,6 +308,39 @@ class _HomePageState extends State<HomePage> {
     return _schedule?.currentWeek ?? 0;
   }
 
+  List<Semester> _visibleCalendarSemesters([ScheduleData? source]) {
+    final data = source ?? _schedule;
+    if (data == null) return const [];
+    final current = data.currentSemester;
+    return data.semesters
+        .where((s) => !s.isThirdTerm && (current == null || !s.isAfter(current)))
+        .toList(growable: false);
+  }
+
+  int get _calendarCurrentWeek {
+    final current = _schedule?.currentSemester?.value;
+    if (_calendarSemester == null || current == null) return _currentWeek;
+    return _calendarSemester == current ? _currentWeek : 0;
+  }
+
+  String? _semesterValueFromCalendar(CalendarData? data) {
+    final title = data?.title ?? '';
+    final match = RegExp(
+      r'(\d{4})-(\d{4})\s*学年\s*第?\s*([一二三123])\s*学期',
+    ).firstMatch(title);
+    if (match == null) return null;
+    final year = int.tryParse(match.group(1) ?? '');
+    final rawTerm = match.group(3) ?? '';
+    final term = int.tryParse(rawTerm) ?? switch (rawTerm) {
+      '一' => 1,
+      '二' => 2,
+      '三' => 3,
+      _ => null,
+    };
+    if (year == null || term == null || term == 3) return null;
+    return '$year|${term == 1 ? '3' : '12'}';
+  }
+
   Future<void> _checkForUpdates() async {
     final service = widget.updateService;
     if (service == null || _checkingUpdate) return;
@@ -339,8 +399,11 @@ class _HomePageState extends State<HomePage> {
           loading: _loadingCalendar,
           error: _calendarError,
           termStart: _effectiveTermStart,
-          currentWeek: _currentWeek,
-          onRefresh: _loadCalendar,
+          currentWeek: _calendarCurrentWeek,
+          onRefresh: () => _loadCalendar(),
+          semesters: _visibleCalendarSemesters(),
+          semester: _calendarSemester,
+          onSemesterChanged: (value) => _loadCalendar(semester: value),
         ),
         GradesView(
           data: _grades,
