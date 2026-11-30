@@ -83,3 +83,63 @@ jobs:
           name: ios-unsigned-app
           path: build/ios-app.zip
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, windows, macos, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Prepare release assets
+        id: assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          mkdir -p release
+          cp artifacts/android-apk/app-release.apk "release/yanli-campus-${version}-android.apk"
+          cp artifacts/macos-app/macos-app.zip "release/yanli-campus-${version}-macos-unsigned.zip"
+          cp artifacts/ios-unsigned-app/ios-app.zip "release/yanli-campus-${version}-ios-unsigned.zip"
+          (
+            cd artifacts/windows-release
+            zip -qr "$GITHUB_WORKSPACE/release/yanli-campus-${version}-windows-x64.zip" .
+          )
+          (
+            cd release
+            sha256sum yanli-campus-* > SHA256SUMS.txt
+          )
+          ls -lh release
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 烟理校园 ${{ steps.assets.outputs.version }}
+          body: |
+            ## 烟理校园 ${{ steps.assets.outputs.version }}
+
+            四端单代码库版本：课表 / 校历 / 成绩 / 我的，新增正方教务成绩查询。
+
+            - 版本：`${{ steps.assets.outputs.version }}`
+            - 构建方式：GitHub Actions `Build Desktop & Mobile`
+            - Actions 运行：[${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+            - 源码提交：`${{ github.sha }}`
+
+            ### 发布产物
+
+            | 平台 | 文件 | 说明 |
+            | --- | --- | --- |
+            | Android | `yanli-campus-${{ steps.assets.outputs.version }}-android.apk` | release 构建，debug 证书签名，适合测试安装 |
+            | Windows | `yanli-campus-${{ steps.assets.outputs.version }}-windows-x64.zip` | 解压后运行 `YanliCampus.exe` |
+            | macOS | `yanli-campus-${{ steps.assets.outputs.version }}-macos-unsigned.zip` | 未签名，需自行签名后安装 |
+            | iOS | `yanli-campus-${{ steps.assets.outputs.version }}-ios-unsigned.zip` | 未签名，需自行签名后安装 |
+
+            校验文件：`SHA256SUMS.txt`
+          files: release/*
+          fail_on_unmatched_files: true
