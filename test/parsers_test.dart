@@ -76,7 +76,7 @@ void main() {
     const html = '''
       <select id="xnm"><option value="2027">2027-2028</option><option value="2026" selected>2026-2027</option><option value="2025">2025-2026</option><option value="2024">2024-2025</option></select>
       <select id="xqm"><option value="3" selected>1</option><option value="12">2</option><option value="16">3</option></select>''';
-    final semesters = parseSemestersV9(html_parser.parse(html));
+    final semesters = parseSemestersV9(html_parser.parse(html), now: DateTime(2026, 11, 30));
     expect(semesters.length, 5);
     expect(semesters.where((s) => s.selected).single.value, '2026|3');
     expect(semesters.where((s) => s.selected).single.label, '2026-2027 第1学期');
@@ -84,6 +84,20 @@ void main() {
     expect(semesters.any((s) => s.value == '2026|12'), isFalse);
     expect(semesters.any((s) => s.value == '2027|3'), isFalse);
     expect(semesters.any((s) => s.label.contains('第3学期')), isFalse);
+  });
+
+  test('课表：页面残留旧学期时仍保留到当前学期', () {
+    final html = '''
+      <select id="xnm"><option value="2027">2027-2028</option><option value="2026">2026-2027</option><option value="2025">2025-2026</option><option value="2024" selected>2024-2025</option></select>
+      <select id="xqm"><option value="3" selected>1</option><option value="12">2</option><option value="16">3</option></select>''';
+    final semesters = parseSemestersV9(
+      html_parser.parse(html),
+      now: DateTime(2026, 11, 30),
+    );
+    expect(semesters.length, 5);
+    expect(semesters.any((s) => s.value == '2026|3'), isTrue);
+    expect(semesters.where((s) => s.selected).single.value, '2024|3');
+    expect(semesters.any((s) => s.value == '2026|12'), isFalse);
   });
 
   test('课表：空表返回 empty 标记', () {

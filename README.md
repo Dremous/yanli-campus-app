@@ -69,15 +69,15 @@ lib/
 
 ## 安卓安装包
 
-1.3.9 由 GitHub Actions 在 Ubuntu 上构建可直接安装的 APK（仅 arm64-v8a，Android 7.0+）：
+1.3.10 由 GitHub Actions 在 Ubuntu 上构建可直接安装的 APK（仅 arm64-v8a，Android 7.0+）：
 
 ```bash
-adb install -r dist/烟理校园-1.3.9-安卓.apk
+adb install -r dist/烟理校园-1.3.10-安卓.apk
 ```
 
-官方 APK：19,663,731 字节，SHA-256 `96eddeb1fbd0488bd52e7da454e688f0f57cfed911f6cc96bf9548dd4f70e449`。该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
+官方 APK 的大小与 SHA-256 在 Actions 构建完成后补充。该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
 
-四端安装包也可直接从 [v1.3.9 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.3.9) 下载，附 `SHA256SUMS.txt`。
+四端安装包也可直接从 [v1.3.10 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.3.10) 下载，附 `SHA256SUMS.txt`。
 
 ## 本地运行
 
@@ -99,7 +99,7 @@ flutter run -d windows     # 或 macos / 安卓设备 / iOS 模拟器
 3. 测试日志作为 `flutter-test-results` 产物上传，构建产物从 Actions 下载；
 4. 推送 `v*` 标签后，`release` job 自动汇总四端产物并发布 GitHub Release。
 
-42 项覆盖：课表表头/rowspan/合并列、V-9.0 JSON 课表、单双周、学期下拉、校历表格与图片、404 维护页防护、开学日期推断、成绩 JSON/缺考/重修/定性成绩/最佳成绩统计、成绩页筛选、RSA 密文长度、周次计算、登录页冒烟、会话 Cookie 与本地缓存往返、明文迁移与加密缓存防篡改、个人信息页学籍/学业概览、版本比较与 Release 解析、更新弹窗下载跳转、设置页更新入口。
+43 项覆盖：课表表头/rowspan/合并列、V-9.0 JSON 课表、单双周、学期下拉与按日期过滤、校历表格与图片、404 维护页防护、开学日期推断、成绩 JSON/缺考/重修/定性成绩/最佳成绩统计、成绩页筛选、RSA 密文长度、周次计算、登录页冒烟、会话 Cookie 与本地缓存往返、明文迁移与加密缓存防篡改、个人信息页学籍/学业概览、版本比较与 Release 解析、更新弹窗下载跳转、设置页更新入口。
 
 另有一份本地模拟教务系统联调脚本（仅用于调试接口，不作为发版测试）：
 

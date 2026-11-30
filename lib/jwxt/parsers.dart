@@ -73,7 +73,7 @@ Profile _studentProfileFromJson(
   );
 }
 
-List<Semester> parseSemesters(Document doc) {
+List<Semester> parseSemesters(Document doc, {DateTime? now}) {
   final select =
       doc.querySelector('select#xnxqh') ??
       doc.querySelector('select[name="xnxqh"]');
@@ -91,16 +91,14 @@ List<Semester> parseSemesters(Document doc) {
     if (semester.isThirdTerm) continue;
     out.add(semester);
   }
-  final current = out.where((s) => s.selected).toList();
-  if (current.isNotEmpty) {
-    out.removeWhere((s) => s.isAfter(current.first));
-  }
+  final current = currentAcademicSemester(now ?? DateTime.now());
+  out.removeWhere((s) => s.isAfter(current));
   return out;
 }
 
 /// 正方 V-9.0 的课表首页把学年、学期拆成两个下拉框（#xnm / #xqm）。
 /// 这里合并为客户端统一使用的 Semester 列表，value 形如 `2026|3`。
-List<Semester> parseSemestersV9(Document doc) {
+List<Semester> parseSemestersV9(Document doc, {DateTime? now}) {
   final yearSelect = doc.querySelector('select#xnm');
   final termSelect = doc.querySelector('select#xqm');
   if (yearSelect == null || termSelect == null) return const [];
@@ -145,10 +143,8 @@ List<Semester> parseSemestersV9(Document doc) {
       out.add(semester);
     }
   }
-  final current = out.where((s) => s.selected).toList();
-  if (current.isNotEmpty) {
-    out.removeWhere((s) => s.isAfter(current.first));
-  }
+  final current = currentAcademicSemester(now ?? DateTime.now());
+  out.removeWhere((s) => s.isAfter(current));
   return out;
 }
 

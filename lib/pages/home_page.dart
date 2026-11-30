@@ -311,9 +311,9 @@ class _HomePageState extends State<HomePage> {
   List<Semester> _visibleCalendarSemesters([ScheduleData? source]) {
     final data = source ?? _schedule;
     if (data == null) return const [];
-    final current = data.currentSemester;
+    final current = currentAcademicSemester(DateTime.now());
     return data.semesters
-        .where((s) => !s.isThirdTerm && (current == null || !s.isAfter(current)))
+        .where((s) => !s.isThirdTerm && !s.isAfter(current))
         .toList(growable: false);
   }
 

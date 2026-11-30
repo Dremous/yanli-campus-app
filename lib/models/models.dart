@@ -106,6 +106,19 @@ class Semester {
       chronologicalIndex > other.chronologicalIndex;
 }
 
+/// 按当前日期推算应当处于的学期，用于过滤“未来学期”。
+///
+/// 8 月到次年 1 月算秋季学期，2 月到 7 月算春季学期；
+/// 返回值只用于比较学期先后，不依赖教务页面里可能残留的旧选择。
+Semester currentAcademicSemester(DateTime now) {
+  final year = now.month >= 8 ? now.year : now.year - 1;
+  final term = now.month >= 2 && now.month <= 7 ? 2 : 1;
+  return Semester(
+    value: '$year|${term == 1 ? '3' : '12'}',
+    label: '$year-${year + 1} 第$term学期',
+  );
+}
+
 class Section {
   const Section({
     required this.index,

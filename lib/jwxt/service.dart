@@ -72,32 +72,49 @@ Future<ScheduleData> loadSchedule(
 
     final doc = html_parser.parse(pageHtml);
     final semesters = parseSemesters(doc);
-    final current = semesters.where((s) => s.selected).isNotEmpty
+    final pageCurrent = semesters.where((s) => s.selected).isNotEmpty
         ? semesters.firstWhere((s) => s.selected)
         : (semesters.isNotEmpty ? semesters.first : null);
+    final today = currentAcademicSemester(DateTime.now()).value;
+    Semester? requested;
+    if (semester != null && semester.isNotEmpty) {
+      for (final item in semesters) {
+        if (item.value == semester) {
+          requested = item;
+          break;
+        }
+      }
+    } else {
+      for (final item in semesters) {
+        if (item.value == today) {
+          requested = item;
+          break;
+        }
+      }
+    }
+    final target = requested ?? pageCurrent;
     final hasTable = RegExp(r'kbtable|kbgrid_table|kbcontent')
         .hasMatch(pageHtml);
 
-    if (semester != null &&
-        semester.isNotEmpty &&
-        (current == null || current.value != semester)) {
+    if (target != null &&
+        (pageCurrent == null || pageCurrent.value != target.value)) {
       final submitted = await _submitScheduleForm(
         client,
         doc,
         res.uri.toString(),
-        semester,
+        target.value,
       );
       if (submitted != null &&
           RegExp(r'kbtable|kbgrid_table|kbcontent').hasMatch(submitted.text)) {
         pageHtml = submitted.text;
       }
     } else if (!hasTable && semesters.isNotEmpty) {
-      final target = (current ?? semesters.first).value;
+      final fallback = (target ?? semesters.first).value;
       final submitted = await _submitScheduleForm(
         client,
         doc,
         res.uri.toString(),
-        target,
+        fallback,
       );
       if (submitted != null &&
           RegExp(r'kbtable|kbgrid_table|kbcontent').hasMatch(submitted.text)) {
@@ -106,12 +123,8 @@ Future<ScheduleData> loadSchedule(
     }
 
     final parsed = parseSchedule(pageHtml);
-    final selected = semester != null && semester.isNotEmpty
-        ? semesters.where((s) => s.value == semester).toList()
-        : const <Semester>[];
-    final currentSemester = selected.isNotEmpty
-        ? selected.first
-        : (current ?? (semesters.isNotEmpty ? semesters.first : null));
+    final currentSemester =
+        target ?? (semesters.isNotEmpty ? semesters.first : null);
 
     var termStart = termStartOverride ?? '';
     if (termStart.isEmpty) {
@@ -173,6 +186,15 @@ Future<ScheduleData?> _loadScheduleV9(
   if (semester != null && semester.isNotEmpty) {
     for (final item in semesters) {
       if (item.value == semester) {
+        selected = item;
+        break;
+      }
+    }
+  }
+  final today = currentAcademicSemester(DateTime.now()).value;
+  if (selected == null) {
+    for (final item in semesters) {
+      if (item.value == today) {
         selected = item;
         break;
       }

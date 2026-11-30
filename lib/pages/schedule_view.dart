@@ -89,9 +89,9 @@ class _ScheduleViewState extends State<ScheduleView> {
   }
 
   List<Semester> _visibleSemesters(ScheduleData data) {
-    final current = data.currentSemester;
+    final current = currentAcademicSemester(DateTime.now());
     return data.semesters
-        .where((s) => !s.isThirdTerm && (current == null || !s.isAfter(current)))
+        .where((s) => !s.isThirdTerm && !s.isAfter(current))
         .toList(growable: false);
   }
 
