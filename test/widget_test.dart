@@ -116,6 +116,6 @@ void main() {
     await tester.tap(find.byIcon(Icons.person_outline));
     await tester.pumpAndSettle();
     expect(find.text('检查更新'), findsOneWidget);
-    expect(find.text('1.3.4'), findsOneWidget);
+    expect(find.text('1.3.5'), findsOneWidget);
   });
 }

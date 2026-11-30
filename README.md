@@ -69,15 +69,15 @@ lib/
 
 ## 安卓安装包
 
-1.3.4 由 GitHub Actions 在 Ubuntu 上构建可直接安装的 APK（仅 arm64-v8a，Android 7.0+）：
+1.3.5 由 GitHub Actions 在 Ubuntu 上构建可直接安装的 APK（仅 arm64-v8a，Android 7.0+）：
 
 ```bash
-adb install -r dist/烟理校园-1.3.4-安卓.apk
+adb install -r dist/烟理校园-1.3.5-安卓.apk
 ```
 
 官方 APK SHA-256：Actions 构建后更新。该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
 
-四端安装包也可直接从 [v1.3.4 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.3.4) 下载，附 `SHA256SUMS.txt`。
+四端安装包也可直接从 [v1.3.5 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.3.5) 下载，附 `SHA256SUMS.txt`。
 
 ## 本地运行
 
