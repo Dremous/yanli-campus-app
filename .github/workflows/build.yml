@@ -191,7 +191,7 @@ jobs:
               'tag_name': tag,
               'version': version,
               'html_url': release_page,
-              'body': f'## 烟理校园 {version}\n\n课表学期过滤、周次上限、jsDelivr 更新源与 2024-2025 第一学期查询修复。',
+              'body': f'## 烟理校园 {version}\n\n课表隐藏未来学期、校历独立学期选择与法定假期标记。',
               'published_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
               'assets': assets,
           }
@@ -208,6 +208,10 @@ jobs:
           git commit -q -m "release: ${tag} CDN assets"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push --force origin HEAD:cdn
+          # jsDelivr 对分支文件有缓存，发布后主动刷新清单与校验文件，避免客户端读到上一版。
+          for file in latest.json SHA256SUMS.txt; do
+            curl -fsS "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@cdn/${file}" >/dev/null || true
+          done
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -218,10 +222,10 @@ jobs:
 
             四端单代码库版本：课表 / 校历 / 成绩 / 我的。
 
-            - 更新检查与下载优先走 jsDelivr 加速源，失败自动回退 GitHub；
-            - 课表学期下拉过滤第三学期，只保留第 1 / 第 2 学期；
-            - 课表周次上限按校历扩展，最多 30 周；
-            - 修复 2024-2025 第一学期课表查询，兼容学年与学期编码差异。
+            - 课表学期下拉只显示当前及以前学期，不再显示未来学期；
+            - 校历学期选择独立，切换课表学期不会改变校历，可单独查看历史学期；
+            - 校历用橙色行标记法定假期与寒暑假，保留寒暑假备注；
+            - 保留 jsDelivr 更新源、第三学期过滤、30 周上限与 2024-2025 编码兼容。
 
             - 版本：`${{ steps.assets.outputs.version }}`
             - 构建方式：GitHub Actions `Build Desktop & Mobile`
