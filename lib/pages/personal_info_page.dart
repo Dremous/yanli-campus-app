@@ -419,7 +419,7 @@ class PersonalInfoPage extends StatelessWidget {
                         ),
                         _divider(scheme),
                         _InfoRow(
-                          icon: Icons.database_outlined,
+                          icon: Icons.storage_outlined,
                           label: '数据来源',
                           value: _dataSource,
                         ),
