@@ -214,7 +214,21 @@ Future<ScheduleData?> _loadScheduleV9(
   final xm = parsed.studentName.isNotEmpty
       ? parsed.studentName
       : (profile?.xm ?? '');
-  final mergedProfile = Profile(xh: xh, xm: xm, demo: profile?.demo ?? false);
+  final student = parsed.studentProfile;
+  String mergeText(String? incoming, String? current) =>
+      incoming != null && incoming.isNotEmpty ? incoming : (current ?? '');
+  final mergedProfile = Profile(
+    xh: xh,
+    xm: xm,
+    demo: profile?.demo ?? false,
+    gender: mergeText(student?.gender, profile?.gender),
+    college: mergeText(student?.college, profile?.college),
+    major: mergeText(student?.major, profile?.major),
+    className: mergeText(student?.className, profile?.className),
+    gradeYear: mergeText(student?.gradeYear, profile?.gradeYear),
+    enrollmentDate: mergeText(student?.enrollmentDate, profile?.enrollmentDate),
+    studentStatus: mergeText(student?.studentStatus, profile?.studentStatus),
+  );
 
   var termStart = termStartOverride ?? '';
   if (termStart.isEmpty) {

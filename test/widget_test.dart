@@ -92,7 +92,11 @@ void main() {
     expect(find.text('演示同学'), findsWidgets);
     expect(find.text('第 11 周'), findsOneWidget);
     expect(find.text('AES-256-GCM 加密缓存'), findsOneWidget);
-    expect(find.text('演示数据 · 不写入缓存'), findsWidgets);
+    expect(find.textContaining('演示数据 · 不写入缓存'), findsWidgets);
+    expect(find.text('信息工程学院'), findsOneWidget);
+    expect(find.text('计算机科学与技术'), findsOneWidget);
+    expect(find.text('已获学分'), findsOneWidget);
+    expect(find.text('本学期课程'), findsOneWidget);
   });
 
   testWidgets('设置页展示版本与检查更新入口', (tester) async {
@@ -116,6 +120,6 @@ void main() {
     await tester.tap(find.byIcon(Icons.person_outline));
     await tester.pumpAndSettle();
     expect(find.text('检查更新'), findsOneWidget);
-    expect(find.text('1.3.5'), findsOneWidget);
+    expect(find.text('1.3.6'), findsOneWidget);
   });
 }

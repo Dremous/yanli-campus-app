@@ -280,12 +280,26 @@ class CacheStore {
     'xh': value.xh,
     'xm': value.xm,
     'demo': value.demo,
+    'gender': value.gender,
+    'college': value.college,
+    'major': value.major,
+    'class_name': value.className,
+    'grade_year': value.gradeYear,
+    'enrollment_date': value.enrollmentDate,
+    'student_status': value.studentStatus,
   };
 
   static Profile _profileFromJson(Map<String, dynamic> json) => Profile(
     xh: _string(json['xh']),
     xm: _string(json['xm']),
     demo: json['demo'] == true,
+    gender: _string(json['gender']),
+    college: _string(json['college']),
+    major: _string(json['major']),
+    className: _string(json['class_name']),
+    gradeYear: _string(json['grade_year']),
+    enrollmentDate: _string(json['enrollment_date']),
+    studentStatus: _string(json['student_status']),
   );
 
   static Map<String, dynamic> _calendarToJson(CalendarData data) => {

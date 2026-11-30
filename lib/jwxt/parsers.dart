@@ -15,6 +15,7 @@ class ParsedSchedule {
     required this.warning,
     this.studentName = '',
     this.studentId = '',
+    this.studentProfile,
   });
 
   final List<Section> sections;
@@ -24,6 +25,7 @@ class ParsedSchedule {
   final String warning;
   final String studentName;
   final String studentId;
+  final Profile? studentProfile;
 }
 
 const _dayChars = {
@@ -43,6 +45,33 @@ final _weekRe = RegExp(
 final _sectionRe = RegExp(r'第?\s*(\d{1,2})\s*(?:[,，\-–~]\s*(\d{1,2}))?\s*节');
 final _roomRe = RegExp(r'(楼|室|校区|教室|机房|体育馆|实验|报告厅|号|中心|[A-Za-z]{1,3}\d{2,})');
 final _timeRe = RegExp(r'(\d{1,2}:\d{2})\s*[-–~至]\s*(\d{1,2}:\d{2})');
+
+Profile _studentProfileFromJson(
+  Object? xsxx, {
+  required String studentName,
+  required String studentId,
+}) {
+  final map = xsxx is Map ? xsxx : const {};
+  String pick(List<String> keys) {
+    for (final key in keys) {
+      final value = '${map[key] ?? ''}'.trim();
+      if (value.isNotEmpty && value != 'null') return value;
+    }
+    return '';
+  }
+
+  return Profile(
+    xh: studentId.isNotEmpty ? studentId : pick(['XH', 'xh']),
+    xm: studentName.isNotEmpty ? studentName : pick(['XM', 'xm']),
+    gender: pick(['XB', 'xb', 'XBDM', 'xbdm']),
+    college: pick(['YXMC', 'yxmc', 'YX', 'yx']),
+    major: pick(['ZYMC', 'zymc', 'ZY', 'zy']),
+    className: pick(['BJM', 'bjm', 'BH', 'bh']),
+    gradeYear: pick(['NJ', 'nj', 'NJDM', 'njdm']),
+    enrollmentDate: pick(['RXRQ', 'rxrq', 'RXNY', 'rxny']),
+    studentStatus: pick(['XJZT', 'xjzt', 'XJZTMC', 'xjztmc']),
+  );
+}
 
 List<Semester> parseSemesters(Document doc) {
   final select =
@@ -551,6 +580,11 @@ ParsedSchedule? parseScheduleJson(String text, {int minSections = 12}) {
     warning: merged.isEmpty ? '课表接口返回成功，但本学期没有排课记录' : '',
     studentName: studentName,
     studentId: studentId,
+    studentProfile: _studentProfileFromJson(
+      xsxx,
+      studentName: studentName,
+      studentId: studentId,
+    ),
   );
 }
 

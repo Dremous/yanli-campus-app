@@ -1,13 +1,40 @@
 import 'dart:typed_data';
 
 class Profile {
-  const Profile({required this.xh, this.xm = '', this.demo = false});
+  const Profile({
+    required this.xh,
+    this.xm = '',
+    this.demo = false,
+    this.gender = '',
+    this.college = '',
+    this.major = '',
+    this.className = '',
+    this.gradeYear = '',
+    this.enrollmentDate = '',
+    this.studentStatus = '',
+  });
 
   final String xh;
   final String xm;
   final bool demo;
+  final String gender;
+  final String college;
+  final String major;
+  final String className;
+  final String gradeYear;
+  final String enrollmentDate;
+  final String studentStatus;
 
   String get displayName => xm.isNotEmpty ? xm : xh;
+
+  bool get hasAcademicInfo =>
+      gender.isNotEmpty ||
+      college.isNotEmpty ||
+      major.isNotEmpty ||
+      className.isNotEmpty ||
+      gradeYear.isNotEmpty ||
+      enrollmentDate.isNotEmpty ||
+      studentStatus.isNotEmpty;
 }
 
 class Semester {

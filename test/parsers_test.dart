@@ -40,6 +40,12 @@ void main() {
     expect(data, isNotNull);
     expect(data!.studentName, '测试同学');
     expect(data.studentId, '2024000001');
+    expect(data.studentProfile?.college, '信息工程学院');
+    expect(data.studentProfile?.major, '测试专业');
+    expect(data.studentProfile?.className, '计科 2301 班');
+    expect(data.studentProfile?.gender, '男');
+    expect(data.studentProfile?.gradeYear, '2023');
+    expect(data.studentProfile?.studentStatus, '在籍');
     expect(data.sections.length, 12);
     expect(data.empty, isFalse);
 

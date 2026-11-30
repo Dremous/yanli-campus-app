@@ -44,11 +44,13 @@ android {
 
     packaging {
         jniLibs {
-            excludes += listOf(
-                "lib/armeabi-v7a/**",
-                "/lib/armeabi-v7a/**",
-                "lib/x86_64/**",
-                "/lib/x86_64/**",
+            excludes.addAll(
+                listOf(
+                    "lib/armeabi-v7a/**",
+                    "/lib/armeabi-v7a/**",
+                    "lib/x86_64/**",
+                    "/lib/x86_64/**",
+                ),
             )
         }
     }

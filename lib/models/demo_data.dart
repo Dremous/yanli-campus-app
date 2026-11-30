@@ -30,8 +30,18 @@ class DemoData {
     ['英语视听说', '李娜', '语音室E101', 5, 5, 6, '9-16周', 1],
   ];
 
-  static Profile get profile =>
-      const Profile(xh: '演示账号', xm: '演示同学', demo: true);
+  static Profile get profile => const Profile(
+    xh: '演示账号',
+    xm: '演示同学',
+    demo: true,
+    gender: '男',
+    college: '信息工程学院',
+    major: '计算机科学与技术',
+    className: '计科 2301 班',
+    gradeYear: '2023',
+    enrollmentDate: '2023-09-01',
+    studentStatus: '在籍',
+  );
 
   static DateTime get _termStart =>
       mondayOf(DateTime.now()).subtract(const Duration(days: 70));

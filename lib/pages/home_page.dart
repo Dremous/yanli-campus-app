@@ -93,6 +93,7 @@ class _HomePageState extends State<HomePage> {
       await CacheStore.saveSchedule(widget.session.username, data);
       final profile = data.profile;
       if (profile != null && profile.xh.isNotEmpty) {
+        widget.session.profile = profile;
         await ProfileStore.saveIdentity(
           username: widget.session.username,
           profile: profile,
@@ -198,7 +199,7 @@ class _HomePageState extends State<HomePage> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PersonalInfoPage(
-          profile: widget.session.profile,
+          profile: _schedule?.profile ?? widget.session.profile,
           username: widget.session.username,
           demo: widget.session.demo,
           termStart: _effectiveTermStart,

@@ -78,7 +78,14 @@ void main() {
       termStartDate: '2026-08-31',
       currentWeek: 10,
       fetchedAt: DateTime(2026, 11, 30, 9),
-      profile: const Profile(xh: 'test-user', xm: '测试同学'),
+      profile: const Profile(
+        xh: 'test-user',
+        xm: '测试同学',
+        college: '信息工程学院',
+        major: '计算机科学与技术',
+        className: '计科 2301 班',
+        gradeYear: '2023',
+      ),
     );
 
     await CacheStore.saveSchedule('test-user', data);
@@ -88,6 +95,10 @@ void main() {
     expect(cached!.courses.single.name, '数据库原理及应用');
     expect(cached.currentSemester?.value, '2026|3');
     expect(cached.profile?.displayName, '测试同学');
+    expect(cached.profile?.college, '信息工程学院');
+    expect(cached.profile?.major, '计算机科学与技术');
+    expect(cached.profile?.className, '计科 2301 班');
+    expect(cached.profile?.gradeYear, '2023');
     expect(cached.termStartDate, '2026-08-31');
     expect(cached.fetchedAt, DateTime(2026, 11, 30, 9));
   });
