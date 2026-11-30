@@ -187,25 +187,42 @@ Future<ScheduleData?> _loadScheduleV9(
   final xnm = parts[0];
   final xqm = parts[1];
 
-  final ajax = await client.postForm(
-    '/jwglxt/kbcx/xskbcx_cxXsgrkb.html',
-    {
-      'xnm': xnm,
-      'xqm': xqm,
-      'kzlx': 'ck',
-      'xsdm': '',
-      'kclbdm': '',
-      'kclxdm': '',
-    },
-    referer: res.uri.toString(),
-    headers: {
-      'X-Requested-With': 'XMLHttpRequest',
-      'Accept': 'application/json, text/javascript, */*; q=0.01',
-    },
-  );
-  if (ajax.statusCode != 200) return null;
+  // 部分年份/学期在 V9 页面里显示正常，但接口只接受另一种编码。
+  // 先按页面原值查询；只有在结果为空或解析失败时才尝试兼容编码。
+  final yearCandidates = <String>[xnm];
+  final yearNumber = int.tryParse(xnm);
+  if (yearNumber != null) yearCandidates.add('$yearNumber-${yearNumber + 1}');
+  final termCandidates = <String>[xqm];
+  if (selected.termNumber == 1) termCandidates.add('1');
+  if (selected.termNumber == 2) termCandidates.add('2');
 
-  final parsed = parseScheduleJson(ajax.text);
+  ParsedSchedule? parsed;
+  for (final year in yearCandidates) {
+    for (final term in termCandidates) {
+      final ajax = await client.postForm(
+        '/jwglxt/kbcx/xskbcx_cxXsgrkb.html',
+        {
+          'xnm': year,
+          'xqm': term,
+          'kzlx': 'ck',
+          'xsdm': '',
+          'kclbdm': '',
+          'kclxdm': '',
+        },
+        referer: res.uri.toString(),
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'Accept': 'application/json, text/javascript, */*; q=0.01',
+        },
+      );
+      if (ajax.statusCode != 200) continue;
+      final candidate = parseScheduleJson(ajax.text);
+      if (candidate == null) continue;
+      parsed = candidate;
+      if (candidate.courses.isNotEmpty) break;
+    }
+    if (parsed != null && parsed.courses.isNotEmpty) break;
+  }
   if (parsed == null) return null;
 
   final xh = parsed.studentId.isNotEmpty

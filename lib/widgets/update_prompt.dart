@@ -22,7 +22,7 @@ Future<void> showUpdateAvailableDialog({
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '当前版本 ${check.currentVersion}，GitHub 已发布 ${check.release.tagName}。',
+                  '当前版本 ${check.currentVersion}，已发布 ${check.release.tagName}。',
                   style: const TextStyle(fontSize: 13.5, height: 1.6),
                 ),
                 if (notes.isNotEmpty) ...[

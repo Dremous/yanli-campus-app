@@ -83,13 +83,13 @@ List<Semester> parseSemesters(Document doc) {
     final value = (option.attributes['value'] ?? '').trim();
     final label = option.text.trim();
     if (value.isEmpty || label.isEmpty) continue;
-    out.add(
-      Semester(
-        value: value,
-        label: label,
-        selected: option.attributes.containsKey('selected'),
-      ),
+    final semester = Semester(
+      value: value,
+      label: label,
+      selected: option.attributes.containsKey('selected'),
     );
+    if (semester.isThirdTerm) continue;
+    out.add(semester);
   }
   return out;
 }
@@ -128,25 +128,17 @@ List<Semester> parseSemestersV9(Document doc) {
   final selectedTerm = selectedOf(termSelect, terms);
   final yearList = years.keys.map(int.tryParse).whereType<int>().toList()
     ..sort((a, b) => b.compareTo(a));
-  final recentYears = yearList
-      .where(
-        (y) =>
-            y >= int.parse(selectedYear) - 4 &&
-            y <= int.parse(selectedYear) + 1,
-      )
-      .toList();
 
   final out = <Semester>[];
-  for (final year in recentYears) {
+  for (final year in yearList) {
     for (final entry in terms.entries) {
-      final label = '$year-${year + 1} 第${entry.value}学期';
-      out.add(
-        Semester(
-          value: '$year|${entry.key}',
-          label: label,
-          selected: '$year' == selectedYear && entry.key == selectedTerm,
-        ),
+      final semester = Semester(
+        value: '$year|${entry.key}',
+        label: '$year-${year + 1} 第${entry.value}学期',
+        selected: '$year' == selectedYear && entry.key == selectedTerm,
       );
+      if (semester.isThirdTerm) continue;
+      out.add(semester);
     }
   }
   return out;

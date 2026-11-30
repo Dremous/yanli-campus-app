@@ -74,12 +74,15 @@ void main() {
 
   test('学期下拉：V9 学年/学期合并', () {
     const html = '''
-      <select id="xnm"><option value="2027">2027-2028</option><option value="2026" selected>2026-2027</option><option value="2025">2025-2026</option></select>
+      <select id="xnm"><option value="2027">2027-2028</option><option value="2026" selected>2026-2027</option><option value="2025">2025-2026</option><option value="2024">2024-2025</option></select>
       <select id="xqm"><option value="3" selected>1</option><option value="12">2</option><option value="16">3</option></select>''';
     final semesters = parseSemestersV9(html_parser.parse(html));
-    expect(semesters.length, 9);
+    expect(semesters.length, 8);
     expect(semesters.where((s) => s.selected).single.value, '2026|3');
     expect(semesters.where((s) => s.selected).single.label, '2026-2027 第1学期');
+    expect(semesters.any((s) => s.value == '2024|3'), isTrue);
+    expect(semesters.any((s) => s.label.contains('第3学期')), isFalse);
+    expect(semesters.where((s) => s.value == '2026|16'), isEmpty);
   });
 
   test('课表：空表返回 empty 标记', () {

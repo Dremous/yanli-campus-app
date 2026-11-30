@@ -16,9 +16,11 @@ class ReleaseAsset {
   });
 
   factory ReleaseAsset.fromJson(Map<String, dynamic> json) {
+    final cdn = (json['cdn_url'] as String?)?.trim() ?? '';
+    final github = (json['browser_download_url'] as String?)?.trim() ?? '';
     return ReleaseAsset(
       name: json['name'] as String? ?? '',
-      downloadUrl: json['browser_download_url'] as String? ?? '',
+      downloadUrl: cdn.isNotEmpty ? cdn : github,
       size: (json['size'] as num?)?.toInt() ?? 0,
     );
   }
@@ -139,16 +141,25 @@ class GithubReleaseClient {
 class UpdateService {
   const UpdateService({
     this.client = const GithubReleaseClient(),
+    this.cdnClient = const GithubReleaseClient(
+      endpoint: cdnReleaseManifestUrl,
+    ),
     this.platform,
     this.launch,
   });
 
   final GithubReleaseClient client;
+  final GithubReleaseClient cdnClient;
   final TargetPlatform? platform;
   final Future<bool> Function(Uri uri)? launch;
 
   Future<UpdateCheck> check({required String currentVersion}) async {
-    final release = await client.fetchLatestRelease();
+    AppRelease release;
+    try {
+      release = await cdnClient.fetchLatestRelease();
+    } catch (_) {
+      release = await client.fetchLatestRelease();
+    }
     final effectivePlatform = platform ?? defaultTargetPlatform;
     return UpdateCheck(
       currentVersion: normalizeVersion(currentVersion),

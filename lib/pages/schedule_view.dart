@@ -14,6 +14,7 @@ class ScheduleView extends StatefulWidget {
     required this.termStartOverride,
     required this.onLoad,
     required this.onRetry,
+    this.calendar,
   });
 
   final ScheduleData? data;
@@ -22,6 +23,7 @@ class ScheduleView extends StatefulWidget {
   final String termStartOverride;
   final Future<void> Function({String? semester}) onLoad;
   final VoidCallback onRetry;
+  final CalendarData? calendar;
 
   @override
   State<ScheduleView> createState() => _ScheduleViewState();
@@ -55,9 +57,13 @@ class _ScheduleViewState extends State<ScheduleView> {
     final nextWeek = resetWeek
         ? current
         : (_week < 1 ? 1 : (_week > maxWeek ? maxWeek : _week));
+    final visible = _visibleSemesters(data);
+    final currentSemester = data.currentSemester?.value;
     setState(() {
       _week = nextWeek;
-      _semester = data.currentSemester?.value;
+      _semester = visible.any((s) => s.value == currentSemester)
+          ? currentSemester
+          : (visible.isEmpty ? null : visible.first.value);
     });
   }
 
@@ -74,7 +80,16 @@ class _ScheduleViewState extends State<ScheduleView> {
     var max = 20;
     if (data.maxWeek > max) max = data.maxWeek;
     if (current > max) max = current;
+    final calendarRows = widget.calendar?.rows.length ?? 0;
+    if (calendarRows > max) max = calendarRows;
+    // 校历表格偶尔会把节假日行也算进去；30 周足够覆盖正常学期。
+    if (max < 1) return 1;
+    if (max > 30) return 30;
     return max;
+  }
+
+  List<Semester> _visibleSemesters(ScheduleData data) {
+    return data.semesters.where((s) => !s.isThirdTerm).toList(growable: false);
   }
 
   @override
@@ -202,11 +217,14 @@ class _ScheduleViewState extends State<ScheduleView> {
 
   Widget _controls(BuildContext context, ScheduleData data, int currentWeek) {
     final scheme = Theme.of(context).colorScheme;
-    final semesters = data.semesters;
+    final semesters = _visibleSemesters(data);
     final values = semesters.map((s) => s.value).toSet();
+    final currentValue = data.currentSemester?.value;
     final value = values.contains(_semester)
         ? _semester
-        : data.currentSemester?.value;
+        : (values.contains(currentValue)
+              ? currentValue
+              : (semesters.isEmpty ? null : semesters.first.value));
     final maxWeek = _maxWeek(data, currentWeek);
     final start = parseDate(
       widget.termStartOverride.isNotEmpty

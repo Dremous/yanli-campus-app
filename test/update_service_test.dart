@@ -61,5 +61,26 @@ void main() {
       expect(summary, isNot(contains('##')));
       expect(summary, isNot(contains('|')));
     });
+
+    test('优先使用 jsDelivr 加速下载地址', () {
+      final accelerated = AppRelease.fromJson({
+        'tag_name': 'v1.3.7',
+        'html_url':
+            'https://github.com/Dremous/yanli-campus-app/releases/tag/v1.3.7',
+        'assets': [
+          {
+            'name': 'yanli-campus-1.3.7-android.apk',
+            'browser_download_url': 'https://github.com/example/android.apk',
+            'cdn_url':
+                'https://cdn.jsdelivr.net/gh/Dremous/yanli-campus-app@cdn/yanli-campus-1.3.7-android.apk',
+            'size': 300,
+          },
+        ],
+      });
+      expect(
+        accelerated.assets.single.downloadUrl,
+        startsWith('https://cdn.jsdelivr.net/gh/Dremous/yanli-campus-app@cdn/'),
+      );
+    });
   });
 }

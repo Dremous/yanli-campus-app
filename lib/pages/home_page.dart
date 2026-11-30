@@ -330,6 +330,7 @@ class _HomePageState extends State<HomePage> {
           loading: _loadingSchedule,
           error: _scheduleError,
           termStartOverride: _termStartOverride,
+          calendar: _calendar,
           onLoad: _loadSchedule,
           onRetry: () => _loadSchedule(),
         ),

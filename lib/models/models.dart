@@ -47,6 +47,45 @@ class Semester {
   final String value;
   final String label;
   final bool selected;
+
+  /// 兼容两种学期写法：V9 的 `2026|3` 和旧页面的 `2024-2025-3`。
+  int get termNumber {
+    final clean = label.replaceAll(RegExp(r'\s+'), '');
+    final numeric = RegExp(r'第?([123])学期$').firstMatch(clean);
+    if (numeric != null) return int.parse(numeric.group(1)!);
+    final chinese = RegExp(r'第?([一二三])学期$').firstMatch(clean);
+    if (chinese != null) {
+      switch (chinese.group(1)) {
+        case '一':
+          return 1;
+        case '二':
+          return 2;
+        case '三':
+          return 3;
+      }
+    }
+    if (clean == '1' || clean == '2' || clean == '3') {
+      return int.parse(clean);
+    }
+
+    final parts = value.split('|');
+    if (parts.length == 2) {
+      switch (parts.last) {
+        case '3':
+          return 1;
+        case '12':
+          return 2;
+        case '16':
+          return 3;
+      }
+      return 0;
+    }
+    final suffix = RegExp(r'-([123])$').firstMatch(value);
+    if (suffix != null) return int.parse(suffix.group(1)!);
+    return 0;
+  }
+
+  bool get isThirdTerm => termNumber == 3;
 }
 
 class Section {

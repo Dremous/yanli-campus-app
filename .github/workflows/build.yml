@@ -146,6 +146,69 @@ jobs:
           )
           ls -lh release
 
+      - name: Publish CDN manifest and assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${{ steps.assets.outputs.version }}"
+          tag="${{ github.ref_name }}"
+          export VERSION="$version"
+          export TAG="$tag"
+          export REPOSITORY="$GITHUB_REPOSITORY"
+          mkdir -p cdn
+          cp release/* cdn/
+          python3 - <<'PY'
+          import hashlib, json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          version = os.environ['VERSION']
+          tag = os.environ['TAG']
+          repo = os.environ['REPOSITORY']
+          release_page = f'https://github.com/{repo}/releases/tag/{tag}'
+          download_base = f'https://github.com/{repo}/releases/download/{tag}'
+          cdn_base = f'https://cdn.jsdelivr.net/gh/{repo}@cdn'
+
+          assets = []
+          for path in sorted(Path('cdn').iterdir()):
+              if not path.is_file() or path.name == 'latest.json':
+                  continue
+              size = path.stat().st_size
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              item = {
+                  'name': path.name,
+                  'size': size,
+                  'browser_download_url': f'{download_base}/{path.name}',
+              }
+              # jsDelivr 对 GitHub 单文件有 20 MB 限制；超限文件保留 GitHub 原链接。
+              if size <= 20_000_000:
+                  item['cdn_url'] = f'{cdn_base}/{path.name}'
+              assets.append(item)
+
+          manifest = {
+              'tag_name': tag,
+              'version': version,
+              'html_url': release_page,
+              'body': f'## 烟理校园 {version}\n\n课表学期过滤、周次上限、jsDelivr 更新源与 2024-2025 第一学期查询修复。',
+              'published_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+              'assets': assets,
+          }
+          Path('cdn/latest.json').write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + '\n',
+              encoding='utf-8',
+          )
+          PY
+          cd cdn
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "release: ${tag} CDN assets"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" push --force origin HEAD:cdn
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -153,7 +216,12 @@ jobs:
           body: |
             ## 烟理校园 ${{ steps.assets.outputs.version }}
 
-            四端单代码库版本：课表 / 校历 / 成绩 / 我的，新增正方教务成绩查询。
+            四端单代码库版本：课表 / 校历 / 成绩 / 我的。
+
+            - 更新检查与下载优先走 jsDelivr 加速源，失败自动回退 GitHub；
+            - 课表学期下拉过滤第三学期，只保留第 1 / 第 2 学期；
+            - 课表周次上限按校历扩展，最多 30 周；
+            - 修复 2024-2025 第一学期课表查询，兼容学年与学期编码差异。
 
             - 版本：`${{ steps.assets.outputs.version }}`
             - 构建方式：GitHub Actions `Build Desktop & Mobile`
