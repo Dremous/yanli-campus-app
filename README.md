@@ -29,6 +29,7 @@
 - 自动登录：登录会话、学号与姓名加密保存在系统安全存储中，下次打开直接进入；退出登录或清除本地数据会删除会话；
 - 加密缓存：课表、校历、成绩使用 AES-256-GCM 加密缓存在本机，打开应用不再自动请求；只有点击刷新或切换学期时才重新拉取；
 - 个人信息：在「我的」进入，查看姓名、学号、登录账号、当前学期/周次、缓存状态与加密存储说明；
+- 应用内更新：启动时自动查询 GitHub 最新 Release，发现新版本可跳转对应平台安装包；「我的」页也可手动检查更新；
 - 内置演示模式，不联网也能看完整界面；
 
 ![成绩页：学期筛选与课程成绩卡片](docs/screenshots/grades-mobile.png)
@@ -53,6 +54,7 @@ lib/
 ├── core/                       # 主题、周次计算、加密缓存与身份
 │   ├── cache_store.dart        # AES-256-GCM 加密业务缓存
 │   ├── local_cipher.dart       # 本地加密与主密钥读取
+│   ├── update_service.dart     # GitHub Release 更新检查
 │   └── profile_store.dart      # 安全存储学号、姓名、开学日期
 ├── jwxt/                       # 直连教务系统
 │   ├── client.dart             # Cookie、重定向、登录
@@ -62,20 +64,20 @@ lib/
 │   └── service.dart            # 课表、校历、成绩编排
 ├── models/                     # 数据模型与演示数据
 ├── pages/                      # 登录、课表、校历、成绩、个人信息、我的
-└── widgets/                    # 课程详情弹层
+└── widgets/                    # 课程详情弹层、更新提示、更新提示
 ```
 
 ## 安卓安装包
 
-本轮由 GitHub Actions 在 Ubuntu 上构建出可直接安装的通用 APK（arm64-v8a / armeabi-v7a / x86_64，Android 7.0+）：
+1.3.4 由 GitHub Actions 在 Ubuntu 上构建可直接安装的通用 APK（arm64-v8a / armeabi-v7a / x86_64，Android 7.0+）：
 
 ```bash
-adb install -r dist/烟理校园-1.3.3-安卓.apk
+adb install -r dist/烟理校园-1.3.4-安卓.apk
 ```
 
-官方 APK SHA-256：`c16d4300e661fae4b77ce852e62518e090318e915400700a11749093218da63d`。该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
+官方 APK SHA-256：Actions 构建后更新。该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
 
-四端安装包也可直接从 [v1.3.3 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.3.3) 下载，附 `SHA256SUMS.txt`。
+四端安装包也可直接从 [v1.3.4 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.3.4) 下载，附 `SHA256SUMS.txt`。
 
 ## 本地运行
 
@@ -97,7 +99,7 @@ flutter run -d windows     # 或 macos / 安卓设备 / iOS 模拟器
 3. 测试日志作为 `flutter-test-results` 产物上传，构建产物从 Actions 下载；
 4. 推送 `v*` 标签后，`release` job 自动汇总四端产物并发布 GitHub Release。
 
-35 项覆盖：课表表头/rowspan/合并列、V-9.0 JSON 课表、单双周、学期下拉、校历表格与图片、404 维护页防护、开学日期推断、成绩 JSON/缺考/重修/定性成绩/最佳成绩统计、成绩页筛选、RSA 密文长度、周次计算、登录页冒烟、会话 Cookie 与本地缓存往返、明文迁移与加密缓存防篡改、个人信息页展示。
+41 项覆盖：课表表头/rowspan/合并列、V-9.0 JSON 课表、单双周、学期下拉、校历表格与图片、404 维护页防护、开学日期推断、成绩 JSON/缺考/重修/定性成绩/最佳成绩统计、成绩页筛选、RSA 密文长度、周次计算、登录页冒烟、会话 Cookie 与本地缓存往返、明文迁移与加密缓存防篡改、个人信息页展示、版本比较与 Release 解析、更新弹窗下载跳转、设置页更新入口。
 
 另有一份本地模拟教务系统联调脚本（仅用于调试接口，不作为发版测试）：
 

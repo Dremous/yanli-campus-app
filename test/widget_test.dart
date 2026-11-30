@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yanli_campus/app.dart';
 import 'package:yanli_campus/app_session.dart';
 import 'package:yanli_campus/core/app_theme.dart';
+import 'package:yanli_campus/core/update_service.dart';
 import 'package:yanli_campus/jwxt/session_store.dart';
 import 'package:yanli_campus/models/demo_data.dart';
 import 'package:yanli_campus/pages/home_page.dart';
@@ -92,5 +94,29 @@ void main() {
     expect(find.text('第 11 周'), findsOneWidget);
     expect(find.text('AES-256-GCM 加密缓存'), findsOneWidget);
     expect(find.text('演示数据 · 不写入缓存'), findsWidgets);
+  });
+
+  testWidgets('设置页展示版本与检查更新入口', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final session = AppSession(profile: DemoData.profile, demo: true);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: HomePage(
+          session: session,
+          updateService: const UpdateService(platform: TargetPlatform.android),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.person_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('检查更新'), findsOneWidget);
+    expect(find.text('1.3.4'), findsOneWidget);
   });
 }

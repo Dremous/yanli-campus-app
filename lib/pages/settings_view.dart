@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_version.dart';
 import '../core/term.dart';
 import '../models/models.dart';
 
@@ -11,6 +12,9 @@ class SettingsView extends StatelessWidget {
     required this.demo,
     required this.termStart,
     required this.onOpenProfile,
+    required this.onCheckUpdate,
+    this.checkingUpdate = false,
+    this.updateMessage = '',
     required this.onTermStartChanged,
     required this.onClear,
     required this.onLogout,
@@ -21,6 +25,9 @@ class SettingsView extends StatelessWidget {
   final bool demo;
   final String termStart;
   final VoidCallback onOpenProfile;
+  final Future<void> Function() onCheckUpdate;
+  final bool checkingUpdate;
+  final String updateMessage;
   final Future<void> Function(DateTime date) onTermStartChanged;
   final Future<void> Function() onClear;
   final Future<void> Function() onLogout;
@@ -224,7 +231,35 @@ class SettingsView extends StatelessWidget {
                       const ListTile(
                         leading: Icon(Icons.info_outline),
                         title: Text('版本'),
-                        trailing: Text('1.3.3'),
+                        trailing: Text(appVersion),
+                      ),
+                      Divider(
+                        height: 1,
+                        indent: 56,
+                        color: scheme.outlineVariant.withValues(alpha: 0.35),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.system_update_alt),
+                        title: const Text('检查更新'),
+                        subtitle: Text(
+                          checkingUpdate
+                              ? '正在检查 GitHub 最新 Release…'
+                              : (updateMessage.isNotEmpty
+                                  ? updateMessage
+                                  : '自动检测 GitHub 最新 Release'),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: scheme.onSurface.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        trailing: checkingUpdate
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.chevron_right),
+                        onTap: checkingUpdate ? null : () => onCheckUpdate(),
                       ),
                     ],
                   ),

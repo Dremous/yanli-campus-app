@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_session.dart';
+import 'core/app_version.dart';
 import 'core/cache_store.dart';
 import 'core/profile_store.dart';
+import 'core/update_service.dart';
 import 'jwxt/client.dart';
 import 'jwxt/session_store.dart';
 import 'pages/home_page.dart';
 import 'pages/login_page.dart';
+import 'widgets/update_prompt.dart';
 
 /// 启动时只恢复本地会话，不主动请求教务系统。
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key});
+  const AuthGate({super.key, this.updateService});
+
+  final UpdateService? updateService;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -19,6 +24,7 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   AppSession? _session;
   bool _checking = true;
+  bool _updateCheckStarted = false;
 
   @override
   void initState() {
@@ -33,7 +39,10 @@ class _AuthGateState extends State<AuthGate> {
 
     if (cookies.isEmpty || localProfile == null) {
       if (cookies.isNotEmpty) await SessionStore.clearCookies();
-      if (mounted) setState(() => _checking = false);
+      if (mounted) {
+        setState(() => _checking = false);
+        _scheduleUpdateCheck();
+      }
       return;
     }
 
@@ -53,6 +62,26 @@ class _AuthGateState extends State<AuthGate> {
       _session = session;
       _checking = false;
     });
+    _scheduleUpdateCheck();
+  }
+
+  void _scheduleUpdateCheck() {
+    final service = widget.updateService;
+    if (service == null || _updateCheckStarted) return;
+    _updateCheckStarted = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final check = await service.check(currentVersion: appVersion);
+        if (!mounted || !check.hasUpdate) return;
+        await showUpdateAvailableDialog(
+          context: context,
+          check: check,
+          service: service,
+        );
+      } catch (_) {
+        // 自动检查失败不打扰用户，设置页仍可手动重试。
+      }
+    });
   }
 
   @override
@@ -65,7 +94,9 @@ class _AuthGateState extends State<AuthGate> {
   Widget build(BuildContext context) {
     if (_checking) return const _LaunchScreen();
     final session = _session;
-    if (session != null) return HomePage(session: session);
+    if (session != null) {
+      return HomePage(session: session, updateService: widget.updateService);
+    }
     return const LoginPage();
   }
 }

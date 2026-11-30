@@ -1,13 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_session.dart';
+import '../core/app_version.dart';
 import '../core/cache_store.dart';
 import '../core/profile_store.dart';
+import '../core/update_service.dart';
 import '../core/term.dart';
 import '../jwxt/errors.dart';
 import '../jwxt/session_store.dart';
 import '../models/demo_data.dart';
 import '../models/models.dart';
+import '../widgets/update_prompt.dart';
 import 'calendar_view.dart';
 import 'grades_view.dart';
 import 'login_page.dart';
@@ -16,9 +19,10 @@ import 'schedule_view.dart';
 import 'settings_view.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.session});
+  const HomePage({super.key, required this.session, this.updateService});
 
   final AppSession session;
+  final UpdateService? updateService;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -36,6 +40,8 @@ class _HomePageState extends State<HomePage> {
   String? _calendarError;
   String? _gradeError;
   String _termStartOverride = '';
+  bool _checkingUpdate = false;
+  String _updateMessage = '';
 
   @override
   void initState() {
@@ -274,6 +280,46 @@ class _HomePageState extends State<HomePage> {
     return _schedule?.currentWeek ?? 0;
   }
 
+  Future<void> _checkForUpdates() async {
+    final service = widget.updateService;
+    if (service == null || _checkingUpdate) return;
+    setState(() {
+      _checkingUpdate = true;
+      _updateMessage = '';
+    });
+    try {
+      final check = await service.check(currentVersion: appVersion);
+      if (!mounted) return;
+      if (check.hasUpdate) {
+        setState(() => _updateMessage = '发现新版本 ${check.latestVersion}');
+        await showUpdateAvailableDialog(
+          context: context,
+          check: check,
+          service: service,
+        );
+      } else {
+        setState(() => _updateMessage = '已是最新版本');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('已是最新版本')),
+        );
+      }
+    } on UpdateException catch (error) {
+      if (!mounted) return;
+      setState(() => _updateMessage = '检查更新失败');
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _updateMessage = '检查更新失败');
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('检查更新失败，请稍后再试')));
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
   Widget _buildBody() {
     return IndexedStack(
       index: _tab,
@@ -306,6 +352,9 @@ class _HomePageState extends State<HomePage> {
           demo: widget.session.demo,
           termStart: _effectiveTermStart,
           onOpenProfile: _openProfile,
+          onCheckUpdate: _checkForUpdates,
+          checkingUpdate: _checkingUpdate,
+          updateMessage: _updateMessage,
           onTermStartChanged: _saveTermStart,
           onClear: _clearTermStart,
           onLogout: _logout,

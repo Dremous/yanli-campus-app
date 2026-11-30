@@ -2,9 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'auth_gate.dart';
 import 'core/app_theme.dart';
+import 'core/update_service.dart';
 
 class YanliCampusApp extends StatelessWidget {
-  const YanliCampusApp({super.key});
+  const YanliCampusApp({super.key, this.updateService});
+
+  final UpdateService? updateService;
 
   @override
   Widget build(BuildContext context) {
@@ -14,7 +17,7 @@ class YanliCampusApp extends StatelessWidget {
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       themeMode: ThemeMode.system,
-      home: const AuthGate(),
+      home: AuthGate(updateService: updateService),
     );
   }
 }
