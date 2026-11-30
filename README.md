@@ -54,7 +54,7 @@ lib/
 ├── core/                       # 主题、周次计算、加密缓存与身份
 │   ├── cache_store.dart        # AES-256-GCM 加密业务缓存
 │   ├── local_cipher.dart       # 本地加密与主密钥读取
-│   ├── update_service.dart     # GitHub Release 更新检查
+│   ├── update_service.dart     # jsDelivr / GitHub Release 更新检查
 │   └── profile_store.dart      # 安全存储学号、姓名、开学日期
 ├── jwxt/                       # 直连教务系统
 │   ├── client.dart             # Cookie、重定向、登录
