@@ -47,10 +47,12 @@ dart run flutter_launcher_icons
 ```
 lib/
 ├── main.dart / app.dart        # 入口与主题
+├── auth_gate.dart              # 启动时恢复本地会话
 ├── app_session.dart            # 登录会话
-├── core/                       # 主题、周次计算
+├── core/                       # 主题、周次计算、本地缓存
 ├── jwxt/                       # 直连教务系统
 │   ├── client.dart             # Cookie、重定向、登录
+│   ├── session_store.dart      # 加密保存会话 Cookie
 │   ├── rsa.dart                # PKCS#1 v1.5 加密
 │   ├── parsers.dart            # 课表、校历、成绩解析
 │   └── service.dart            # 课表、校历、成绩编排
@@ -68,6 +70,8 @@ adb install -r dist/烟理校园-1.3.1-安卓.apk
 ```
 
 该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
+
+四端安装包也可直接从 [v1.3.1 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.3.1) 下载，附 `SHA256SUMS.txt`。
 
 ## 本地运行
 
@@ -112,7 +116,8 @@ flutter build macos --release
 
 ## 安全与限制
 
-- 密码不落盘、不写日志；会话只在内存。
+- 密码不落盘、不写日志；登录会话 Cookie 加密保存在本机安全存储中，退出登录或清除数据即删除。
+- 课表、校历、成绩缓存在本机；启动和切换标签不请求教务系统，只有点击刷新或切换课表学期才重新拉取。
 - 登录接口在本机直连，失败次数受学校策略限制，别反复试错。
 - 学校若开启验证码，当前版本不支持，需要补验证码流程。
 - 课表模板改版时，用 `tool/mock_jwxt.js` 的思路抓页面后调整 `parsers.dart`。
