@@ -61,7 +61,7 @@ void main() {
     await tester.tap(find.text('打开更新'));
     await tester.pumpAndSettle();
     expect(find.text('发现新版本 1.3.4'), findsOneWidget);
-    expect(find.text('当前版本 1.3.3，GitHub 已发布 v1.3.4。'), findsOneWidget);
+    expect(find.text('当前版本 1.3.3，已发布 v1.3.4。'), findsOneWidget);
 
     await tester.tap(find.text('前往下载'));
     await tester.pumpAndSettle();
