@@ -1,0 +1,751 @@
+import 'dart:convert';
+
+import 'package:html/dom.dart';
+import 'package:html/parser.dart' as html_parser;
+
+import '../core/term.dart';
+import '../models/models.dart';
+import 'client.dart';
+import 'errors.dart';
+import 'parsers.dart';
+
+const schedulePaths = [
+  '/jwglxt/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N253508&layout=default',
+  '/jwglxt/xskb/xskb_list.do?gnmkdm=N253506&layout=default',
+  '/jwglxt/xskb/xskb_list.do',
+];
+
+const calendarCandidates = [
+  '/jwglxt/xlcx/xlcx_cxXl.html?gnmkdm=N2151&layout=default',
+  '/jwglxt/xtgl/xl_cxXl.html?gnmkdm=N2151&layout=default',
+  '/jwglxt/xl/xl_cxXl.html?gnmkdm=N2151&layout=default',
+  '/jwglxt/xlxq/xlxq_cxXlxq.html?gnmkdm=N2151&layout=default',
+  '/jwglxt/jxgl/xl_cxXl.html?gnmkdm=N2151&layout=default',
+];
+
+Element? _closestForm(Element el) {
+  Node? p = el.parent;
+  while (p != null) {
+    if (p is Element && p.localName == 'form') return p;
+    p = p.parent;
+  }
+  return null;
+}
+
+Future<ScheduleData> loadSchedule(
+  JwxtClient client, {
+  String? semester,
+  Profile? profile,
+  String? termStartOverride,
+  bool demo = false,
+}) async {
+  final tried = <String>[];
+
+  // 正方 V-9.0（烟台理工学院当前版本）走 JSON 接口，不再依赖 kbtable。
+  try {
+    final v9 = await _loadScheduleV9(
+      client,
+      semester: semester,
+      profile: profile,
+      termStartOverride: termStartOverride,
+    );
+    if (v9 != null) return v9;
+    tried.add('V9 个人课表接口未返回可用数据');
+  } catch (e) {
+    tried.add('V9 个人课表接口：$e');
+  }
+
+  for (final path in schedulePaths) {
+    final res = await client.get(
+      path,
+      referer: client.absolute('/jwglxt/xtgl/index_initMenu.html').toString(),
+    );
+    if (res.statusCode != 200) {
+      tried.add('$path -> HTTP ${res.statusCode}');
+      continue;
+    }
+    var pageHtml = res.text;
+    if (!RegExp(r'xnxqh|kbtable|kbgrid_table|kbcontent').hasMatch(pageHtml)) {
+      tried.add('$path -> 页面无课表结构');
+      continue;
+    }
+
+    final doc = html_parser.parse(pageHtml);
+    final semesters = parseSemesters(doc);
+    final current = semesters.where((s) => s.selected).isNotEmpty
+        ? semesters.firstWhere((s) => s.selected)
+        : (semesters.isNotEmpty ? semesters.first : null);
+    final hasTable = RegExp(r'kbtable|kbgrid_table|kbcontent')
+        .hasMatch(pageHtml);
+
+    if (semester != null &&
+        semester.isNotEmpty &&
+        (current == null || current.value != semester)) {
+      final submitted = await _submitScheduleForm(
+        client,
+        doc,
+        res.uri.toString(),
+        semester,
+      );
+      if (submitted != null &&
+          RegExp(r'kbtable|kbgrid_table|kbcontent').hasMatch(submitted.text)) {
+        pageHtml = submitted.text;
+      }
+    } else if (!hasTable && semesters.isNotEmpty) {
+      final target = (current ?? semesters.first).value;
+      final submitted = await _submitScheduleForm(
+        client,
+        doc,
+        res.uri.toString(),
+        target,
+      );
+      if (submitted != null &&
+          RegExp(r'kbtable|kbgrid_table|kbcontent').hasMatch(submitted.text)) {
+        pageHtml = submitted.text;
+      }
+    }
+
+    final parsed = parseSchedule(pageHtml);
+    final selected = semester != null && semester.isNotEmpty
+        ? semesters.where((s) => s.value == semester).toList()
+        : const <Semester>[];
+    final currentSemester = selected.isNotEmpty
+        ? selected.first
+        : (current ?? (semesters.isNotEmpty ? semesters.first : null));
+
+    var termStart = termStartOverride ?? '';
+    if (termStart.isEmpty) {
+      try {
+        final cal = await fetchCalendar(
+          client,
+          semesterLabel: currentSemester?.label,
+        );
+        termStart = cal.termStartDate;
+      } catch (_) {
+        termStart = '';
+      }
+    }
+
+    final start = termStart.isEmpty ? null : parseDate(termStart);
+    final currentWeek = start == null ? 0 : weekOfTerm(start);
+
+    return ScheduleData(
+      semesters: semesters,
+      currentSemester: currentSemester,
+      days: parsed.days,
+      sections: parsed.sections,
+      courses: parsed.courses,
+      empty: parsed.empty,
+      warning: parsed.warning,
+      termStartDate: termStart,
+      currentWeek: currentWeek,
+      fetchedAt: DateTime.now(),
+      profile: profile,
+      demo: demo,
+    );
+  }
+
+  throw JwxtException(
+    'SCHEDULE_PAGE_FAILED',
+    '未能打开课表页面，可能是账号角色无权限或页面模板已变化。${tried.isNotEmpty ? '（${tried.join('；')}）' : ''}',
+  );
+}
+
+Future<ScheduleData?> _loadScheduleV9(
+  JwxtClient client, {
+  String? semester,
+  Profile? profile,
+  String? termStartOverride,
+}) async {
+  const landing =
+      '/jwglxt/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N253508&layout=default';
+  final res = await client.get(
+    landing,
+    referer: client.absolute('/jwglxt/xtgl/index_initMenu.html').toString(),
+  );
+  if (res.statusCode != 200) return null;
+
+  final doc = html_parser.parse(res.text);
+  final semesters = parseSemestersV9(doc);
+  if (semesters.isEmpty) return null;
+
+  Semester? selected;
+  if (semester != null && semester.isNotEmpty) {
+    for (final item in semesters) {
+      if (item.value == semester) {
+        selected = item;
+        break;
+      }
+    }
+  }
+  selected ??= semesters.where((s) => s.selected).isNotEmpty
+      ? semesters.firstWhere((s) => s.selected)
+      : semesters.first;
+
+  final parts = selected.value.split('|');
+  if (parts.length != 2) return null;
+  final xnm = parts[0];
+  final xqm = parts[1];
+
+  final ajax = await client.postForm(
+    '/jwglxt/kbcx/xskbcx_cxXsgrkb.html',
+    {
+      'xnm': xnm,
+      'xqm': xqm,
+      'kzlx': 'ck',
+      'xsdm': '',
+      'kclbdm': '',
+      'kclxdm': '',
+    },
+    referer: res.uri.toString(),
+    headers: {
+      'X-Requested-With': 'XMLHttpRequest',
+      'Accept': 'application/json, text/javascript, */*; q=0.01',
+    },
+  );
+  if (ajax.statusCode != 200) return null;
+
+  final parsed = parseScheduleJson(ajax.text);
+  if (parsed == null) return null;
+
+  final xh = parsed.studentId.isNotEmpty
+      ? parsed.studentId
+      : (profile?.xh ?? '');
+  final xm = parsed.studentName.isNotEmpty
+      ? parsed.studentName
+      : (profile?.xm ?? '');
+  final mergedProfile = Profile(xh: xh, xm: xm, demo: profile?.demo ?? false);
+
+  var termStart = termStartOverride ?? '';
+  if (termStart.isEmpty) {
+    termStart = _knownTermStart(selected) ?? '';
+  }
+  if (termStart.isEmpty) {
+    try {
+      final cal = await fetchCalendar(client, semesterLabel: selected.label);
+      termStart = cal.termStartDate;
+    } catch (_) {
+      termStart = '';
+    }
+  }
+
+  final start = termStart.isEmpty ? null : parseDate(termStart);
+  final currentWeek = start == null ? 0 : weekOfTerm(start);
+
+  return ScheduleData(
+    semesters: semesters,
+    currentSemester: selected,
+    days: parsed.days,
+    sections: parsed.sections,
+    courses: parsed.courses,
+    empty: parsed.empty,
+    warning: parsed.warning,
+    termStartDate: termStart,
+    currentWeek: currentWeek,
+    fetchedAt: DateTime.now(),
+    profile: mergedProfile,
+  );
+}
+
+String? _knownTermStart(Semester semester) {
+  const starts = {
+    '2026|3': '2026-08-31',
+    '2026|12': '2027-03-09',
+    '2025|3': '2025-09-01',
+    '2025|12': '2026-02-23',
+  };
+  return starts[semester.value];
+}
+
+Future<JwxtResponse?> _submitScheduleForm(
+  JwxtClient client,
+  Document doc,
+  String pageUrl,
+  String semester,
+) async {
+  final select =
+      doc.querySelector('select#xnxqh') ??
+      doc.querySelector('select[name="xnxqh"]');
+  if (select == null) return null;
+  final form = _closestForm(select);
+  if (form == null) return null;
+
+  final params = <String, String>{};
+  for (final el in form.querySelectorAll('input,select,textarea')) {
+    final name = el.attributes['name'];
+    if (name == null || name.isEmpty) continue;
+    if (el.localName == 'input') {
+      final type = (el.attributes['type'] ?? 'text').toLowerCase();
+      if (const ['button', 'submit', 'reset', 'file', 'image'].contains(type)) {
+        continue;
+      }
+      if (const ['checkbox', 'radio'].contains(type) &&
+          !el.attributes.containsKey('checked')) {
+        continue;
+      }
+      params[name] = el.attributes['value'] ?? '';
+    } else if (el.localName == 'select') {
+      final selected =
+          el.querySelector('option[selected]') ?? el.querySelector('option');
+      params[name] = selected == null
+          ? ''
+          : (selected.attributes['value'] ?? selected.text.trim());
+    } else if (el.localName == 'textarea') {
+      params[name] = el.text;
+    }
+  }
+  params['xnxqh'] = semester;
+
+  final action = form.attributes['action'];
+  final actionUrl = action == null || action.isEmpty
+      ? pageUrl
+      : client.absolute(action).toString();
+  final method = (form.attributes['method'] ?? 'get').toUpperCase();
+
+  if (method == 'POST') {
+    return client.postForm(actionUrl, params, referer: pageUrl);
+  }
+
+  final uri = Uri.parse(actionUrl).replace(
+    queryParameters: {...Uri.parse(actionUrl).queryParameters, ...params},
+  );
+  return client.get(uri.toString(), referer: pageUrl);
+}
+
+bool _walkMenu(dynamic node, List<Map<String, String>> out) {
+  if (node is List) {
+    for (final n in node) {
+      _walkMenu(n, out);
+    }
+    return false;
+  }
+  if (node is! Map) return false;
+  final label =
+      node['name'] ??
+      node['mc'] ??
+      node['menuName'] ??
+      node['title'] ??
+      node['text'] ??
+      node['menuname'];
+  final url =
+      node['url'] ??
+      node['menuUrl'] ??
+      node['href'] ??
+      node['link'] ??
+      node['menu_url'];
+  if (label is String && url is String && RegExp(r'校历|教学日历').hasMatch(label)) {
+    out.add({
+      'label': label,
+      'url': url,
+      'gnmkdm': '${node['gnmkdm'] ?? node['gn'] ?? node['menuCode'] ?? ''}',
+    });
+  }
+  for (final value in node.values) {
+    _walkMenu(value, out);
+  }
+  return false;
+}
+
+List<String> _menuCandidatesFromHtml(String html) {
+  final out = <String>[];
+  for (final m in RegExp(
+    r"clickMenu\('([^']*)','([^']*)','([^']*)'",
+  ).allMatches(html)) {
+    final label = m.group(3) ?? '';
+    final url = m.group(2) ?? '';
+    if (url.isNotEmpty && RegExp(r'校历|教学日历').hasMatch(label)) {
+      out.add(url);
+    }
+  }
+  for (final m in RegExp(
+    r'<a[^>]+href="([^"]+)"[^>]*>([^<]{0,30})</a>',
+  ).allMatches(html)) {
+    if (RegExp(r'校历|教学日历').hasMatch(m.group(2)!)) out.add(m.group(1)!);
+  }
+  return out;
+}
+
+Future<List<String>> discoverCalendarPaths(JwxtClient client) async {
+  final raw = <Map<String, String>>[];
+  var menuLoaded = false;
+
+  try {
+    final res = await client.postForm(
+      '/jwglxt/xtgl/index_cxMenuList.html',
+      const {},
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': 'application/json, text/javascript, */*; q=0.01',
+      },
+    );
+    final text = res.text.trim();
+    if (res.statusCode == 200 &&
+        (text.startsWith('{') || text.startsWith('['))) {
+      try {
+        _walkMenu(jsonDecode(text), raw);
+        menuLoaded = true;
+      } catch (_) {
+        // 菜单不是合法 JSON，继续尝试 HTML
+      }
+    }
+  } catch (_) {
+    // 菜单接口拿不到时继续尝试 HTML 兜底
+  }
+
+  if (!menuLoaded) {
+    try {
+      final res = await client.get(
+        '/jwglxt/xtgl/index_initMenu.html',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'Accept': 'application/json, text/javascript, */*; q=0.01',
+        },
+      );
+      for (final u in _menuCandidatesFromHtml(res.text)) {
+        raw.add({'url': u});
+      }
+    } catch (_) {
+      // 菜单拿不到就用候选路径
+    }
+  }
+
+  final discovered = <String>[];
+  for (final item in raw) {
+    final value = item['url'];
+    if (value == null || value.isEmpty) continue;
+    Uri? uri;
+    try {
+      uri = Uri.parse(value);
+    } catch (_) {
+      continue;
+    }
+    final path = uri.hasScheme ? uri.path : value;
+    if (!path.startsWith('/jwglxt/')) continue;
+    discovered.add(_withCalendarQuery(path, uri.hasScheme ? uri.query : null));
+  }
+
+  // 菜单接口明确返回了完整菜单、但没有“校历”入口：说明学校未向该角色开放，
+  // 不再请求一批必然 404 的猜测路径。
+  if (menuLoaded && discovered.isEmpty) return const [];
+
+  final all = <String>{...discovered, ...calendarCandidates};
+  return all.toList();
+}
+
+String _withCalendarQuery(String path, String? query) {
+  final uri = Uri.parse(path);
+  final params = <String, String>{...uri.queryParameters};
+  if (!params.containsKey('gnmkdm')) params['gnmkdm'] = 'N2151';
+  params.putIfAbsent('layout', () => 'default');
+  return uri.replace(queryParameters: params).toString();
+}
+
+const officialCalendarIndex = 'https://jiaowu.yitsd.edu.cn/zlxz/xl.htm';
+
+Future<CalendarData> fetchCalendar(
+  JwxtClient client, {
+  String? termStart,
+  String? semesterLabel,
+}) async {
+  final paths = await discoverCalendarPaths(client);
+  final tried = <String>[];
+
+  for (final path in paths) {
+    JwxtResponse res;
+    try {
+      res = await client.get(
+        path,
+        referer: client.absolute('/jwglxt/xtgl/index_initMenu.html').toString(),
+      );
+    } catch (e) {
+      tried.add('$path -> $e');
+      continue;
+    }
+    if (res.statusCode != 200) {
+      tried.add('$path -> HTTP ${res.statusCode}');
+      continue;
+    }
+
+    final contentType = res.contentType ?? '';
+    if (contentType.startsWith('image/')) {
+      return CalendarData(
+        kind: CalendarKind.image,
+        title: '校历',
+        remoteUrl: res.uri.toString(),
+        imageBytes: res.bytes,
+      );
+    }
+
+    final disposition = res.contentDisposition;
+    if (RegExp(
+      r'attachment|\.(pdf|xls|xlsx|doc|docx)$',
+      caseSensitive: false,
+    ).hasMatch(disposition)) {
+      return CalendarData(
+        kind: CalendarKind.file,
+        title: '校历文件',
+        remoteUrl: res.uri.toString(),
+        filename: filenameOf(disposition, res.uri.toString()),
+      );
+    }
+
+    if (!RegExp(r'html|json').hasMatch(contentType) &&
+        res.bytes.length > 1000) {
+      return CalendarData(
+        kind: CalendarKind.file,
+        title: '校历文件',
+        remoteUrl: res.uri.toString(),
+        filename: filenameOf(disposition, res.uri.toString()),
+      );
+    }
+
+    final html = res.text;
+    if (!RegExp(
+      r'<html|<!doctype',
+      caseSensitive: false,
+    ).hasMatch(html.substring(0, html.length > 500 ? 500 : html.length))) {
+      tried.add('$path -> 非 HTML 内容');
+      continue;
+    }
+
+    final parsedPage = parseCalendarPage(html, res.uri.toString());
+    if (parsedPage == null) {
+      tried.add('$path -> 页面中未找到校历内容');
+      continue;
+    }
+    var parsed = parsedPage;
+
+    if (parsed.kind == CalendarKind.image &&
+        parsed.imageBytes == null &&
+        parsed.remoteUrl.isNotEmpty) {
+      try {
+        final img = await client.get(parsed.remoteUrl);
+        if (img.statusCode == 200) {
+          parsed = parsed.copyWith(
+            imageBytes: img.bytes,
+            remoteUrl: img.uri.toString(),
+          );
+        }
+      } catch (_) {
+        // 图片拉不到时仍返回地址，界面可提示
+      }
+    }
+
+    final term = detectTermStart(parsed) ?? '';
+    return parsed.copyWith(termStartDate: term);
+  }
+
+  // 教务系统学生菜单没有“校历”，改从教务处公开发布的学年校历生成教学周历。
+  final official = await _officialCalendar(
+    termStart: termStart,
+    semesterLabel: semesterLabel,
+  );
+  if (official != null) return official;
+
+  throw JwxtException(
+    'CALENDAR_NOT_FOUND',
+    '教务系统未向学生账号开放“校历”菜单，教务处校历页也未能读取。'
+        '可在“设置”里手动填写开学第一周日期，课表周次仍可正常显示。'
+        '${tried.isNotEmpty ? '（${tried.take(2).join('；')}）' : ''}',
+  );
+}
+
+Future<CalendarData?> _officialCalendar({
+  String? termStart,
+  String? semesterLabel,
+}) async {
+  final info = _academicInfo(semesterLabel);
+  if (info == null) return null;
+
+  final year = info[0];
+  final term = info[1];
+  final startText = termStart != null && parseDate(termStart) != null
+      ? termStart
+      : _termStartFor(year, term);
+  if (startText == null || parseDate(startText) == null) return null;
+
+  var sourceUrl = officialCalendarIndex;
+  final publicClient = JwxtClient(baseUrl: 'https://jiaowu.yitsd.edu.cn');
+  try {
+    final res = await publicClient.get(
+      '/zlxz/xl.htm',
+      referer: 'https://jiaowu.yitsd.edu.cn/',
+    );
+    if (res.statusCode == 200) {
+      final doc = html_parser.parse(res.text);
+      final target = '$year-${year + 1}';
+      for (final a in doc.querySelectorAll('a[href]')) {
+        final text = a.text.trim();
+        final href = a.attributes['href'] ?? '';
+        if (href.isEmpty || !text.contains('校历') || !text.contains(target)) {
+          continue;
+        }
+        final link = Uri.tryParse(href);
+        if (link == null) continue;
+        sourceUrl = (link.hasScheme ? link : res.uri.resolveUri(link))
+            .toString();
+        break;
+      }
+    }
+  } catch (_) {
+    // 教务处页面打不开时，仍用内置的开学日期生成周历
+  } finally {
+    publicClient.close();
+  }
+
+  return _buildTermCalendar(
+    year: year,
+    term: term,
+    startText: startText,
+    sourceUrl: sourceUrl,
+  );
+}
+
+List<int>? _academicInfo(String? label) {
+  if (label != null && label.isNotEmpty) {
+    final m = RegExp(r'(\d{4})-(\d{4}).*?第?\s*([123一二三])\s*学期')
+        .firstMatch(label);
+    if (m != null) {
+      final year = int.tryParse(m.group(1)!);
+      final termText = m.group(3)!;
+      final term =
+          int.tryParse(termText) ?? const {'一': 1, '二': 2, '三': 3}[termText];
+      if (year != null && term != null) return [year, term];
+    }
+  }
+
+  final now = DateTime.now();
+  if (now.month >= 8) return [now.year, 1];
+  if (now.month <= 1) return [now.year - 1, 1];
+  return [now.year - 1, 2];
+}
+
+String? _termStartFor(int year, int term) {
+  const starts = {
+    '2026-1': '2026-08-31',
+    '2026-2': '2027-03-09',
+    '2025-1': '2025-09-01',
+    '2025-2': '2026-02-23',
+  };
+  return starts['$year-$term'];
+}
+
+CalendarData _buildTermCalendar({
+  required int year,
+  required int term,
+  required String startText,
+  String sourceUrl = '',
+}) {
+  final start = parseDate(startText)!;
+  final weeks = term == 1 ? 21 : 20;
+  final holidayStart = DateTime(2026, 9, 25);
+  final holidayEnd = DateTime(2026, 10, 7);
+  final winterStart = DateTime(2027, 1, 26);
+
+  final rows = <List<String>>[];
+  for (var w = 1; w <= weeks; w++) {
+    final monday = start.add(Duration(days: (w - 1) * 7));
+    final days = [
+      for (var d = 0; d < 7; d++) formatMd(monday.add(Duration(days: d))),
+    ];
+    final notes = <String>[];
+    if (w == 1) notes.add('开学');
+    if (term == 1 && year == 2026) {
+      final sunday = monday.add(const Duration(days: 6));
+      if (!sunday.isBefore(holidayStart) && !monday.isAfter(holidayEnd)) {
+        notes.add('中秋/国庆假期');
+      }
+      if (w == weeks) notes.add('寒假 ${formatMd(winterStart)} 起');
+    }
+    if (term == 2 && w == weeks) notes.add('暑假');
+    rows.add(['第$w周', ...days, notes.join('；')]);
+  }
+
+  final termName = term == 1 ? '第一' : '第二';
+  return CalendarData(
+    kind: CalendarKind.table,
+    title: '$year-${year + 1}学年$termName学期教学周历',
+    columns: const ['周次', '周一', '周二', '周三', '周四', '周五', '周六', '周日', '备注'],
+    rows: rows,
+    termStartDate: startText,
+    remoteUrl: sourceUrl,
+  );
+}
+
+const gradePagePath =
+    '/jwglxt/cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005&layout=default';
+
+/// 加载学生全部成绩。
+///
+/// V-9.0 的成绩页脚本通过 `cjcx_cxXsgrcj.html?doType=query` 取 jqGrid 数据；
+/// 分页参数不是 `page/rows`，而是 `queryModel.currentPage` / `queryModel.showCount`。
+/// 这里一次取 100 条，若记录更多则按页续取，最多 20 页，避免漏成绩。
+Future<GradeData> loadGrades(JwxtClient client) async {
+  final page = await client.get(
+    gradePagePath,
+    referer: client.absolute('/jwglxt/xtgl/index_initMenu.html').toString(),
+  );
+  if (page.statusCode != 200 || !page.text.contains('cjcx')) {
+    throw JwxtException('GRADE_PAGE', '成绩页面无法访问，登录可能已失效，请退出后重新登录');
+  }
+
+  final records = <GradeRecord>[];
+  var totalCount = 0;
+  var capped = false;
+
+  for (var pageNo = 1; pageNo <= 20; pageNo++) {
+    final res = await client.postForm(
+      '/jwglxt/cjcx/cjcx_cxXsgrcj.html?doType=query',
+      {
+        'xnm': '',
+        'xqm': '',
+        'sfzgcj': '',
+        'cxbkjgcj': '',
+        'kcbj': '',
+        'pkey': '',
+        'zd_fzdm': 'N305005-xs',
+        'queryModel.currentPage': '$pageNo',
+        'queryModel.showCount': '100',
+      },
+      referer: page.uri.toString(),
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': 'application/json, text/javascript, */*; q=0.01',
+      },
+    );
+
+    if (res.statusCode != 200) {
+      throw JwxtException('GRADE_FETCH', '成绩接口返回 HTTP ${res.statusCode}，请稍后重试');
+    }
+
+    final parsed = parseGradesJson(res.text);
+    if (parsed == null) {
+      throw JwxtException('GRADE_PARSE', '成绩接口返回的不是有效数据，教务系统可能已改版或登录已失效');
+    }
+
+    totalCount = parsed.totalCount;
+    records.addAll(parsed.records);
+
+    if (parsed.records.isEmpty ||
+        totalCount == 0 ||
+        records.length >= totalCount) {
+      break;
+    }
+    if (pageNo == 20) capped = true;
+  }
+
+  final seen = <String>{};
+  final unique = <GradeRecord>[];
+  for (final record in records) {
+    if (seen.add(record.key)) unique.add(record);
+  }
+
+  return GradeData(
+    records: unique,
+    totalCount: totalCount < unique.length ? unique.length : totalCount,
+    fetchedAt: DateTime.now(),
+    warning: capped || unique.length < totalCount
+        ? '成绩记录较多，已加载 ${unique.length} / $totalCount 条'
+        : '',
+  );
+}

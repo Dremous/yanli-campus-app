@@ -1,0 +1,337 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../app_session.dart';
+import '../core/term.dart';
+import '../jwxt/errors.dart';
+import '../models/models.dart';
+import 'calendar_view.dart';
+import 'grades_view.dart';
+import 'login_page.dart';
+import 'schedule_view.dart';
+import 'settings_view.dart';
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key, required this.session});
+
+  final AppSession session;
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  int _tab = 0;
+  ScheduleData? _schedule;
+  CalendarData? _calendar;
+  GradeData? _grades;
+  bool _loadingSchedule = false;
+  bool _loadingCalendar = false;
+  bool _loadingGrades = false;
+  String? _scheduleError;
+  String? _calendarError;
+  String? _gradeError;
+  String _termStartOverride = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreAndLoad();
+  }
+
+  Future<void> _restoreAndLoad() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(
+      () => _termStartOverride = prefs.getString('jwxt_term_start') ?? '',
+    );
+    widget.session.termStartOverride = _termStartOverride;
+    await _loadSchedule();
+  }
+
+  Future<void> _loadSchedule({String? semester}) async {
+    setState(() {
+      _loadingSchedule = true;
+      _scheduleError = null;
+    });
+    try {
+      final data = await widget.session.loadSchedule(semester: semester);
+      if (!mounted) return;
+      setState(() {
+        _schedule = data;
+        _loadingSchedule = false;
+      });
+    } on JwxtException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _scheduleError = e.message;
+        _loadingSchedule = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _scheduleError = '课表加载失败：$e';
+        _loadingSchedule = false;
+      });
+    }
+  }
+
+  Future<void> _loadCalendar() async {
+    if (_loadingCalendar) return;
+    setState(() {
+      _loadingCalendar = true;
+      _calendarError = null;
+    });
+    try {
+      final data = await widget.session.loadCalendar();
+      if (!mounted) return;
+      setState(() {
+        _calendar = data;
+        _loadingCalendar = false;
+      });
+    } on JwxtException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _calendarError = e.message;
+        _loadingCalendar = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _calendarError = '校历加载失败：$e';
+        _loadingCalendar = false;
+      });
+    }
+  }
+
+  Future<void> _loadGrades() async {
+    if (_loadingGrades) return;
+    setState(() {
+      _loadingGrades = true;
+      _gradeError = null;
+    });
+    try {
+      final data = await widget.session.loadGrades();
+      if (!mounted) return;
+      setState(() {
+        _grades = data;
+        _loadingGrades = false;
+      });
+    } on JwxtException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _gradeError = e.message;
+        _loadingGrades = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _gradeError = '成绩加载失败：$e';
+        _loadingGrades = false;
+      });
+    }
+  }
+
+  void _selectTab(int index) {
+    setState(() => _tab = index);
+    if (index == 1 && _calendar == null && !_loadingCalendar) {
+      _loadCalendar();
+    }
+    if (index == 2 && _grades == null && !_loadingGrades) {
+      _loadGrades();
+    }
+  }
+
+  Future<void> _saveTermStart(DateTime date) async {
+    final text = formatDate(date);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('jwxt_term_start', text);
+    if (!mounted) return;
+    setState(() => _termStartOverride = text);
+    widget.session.termStartOverride = text;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('开学第一周已设为 $text')));
+  }
+
+  Future<void> _clearTermStart() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('jwxt_term_start');
+    await prefs.remove('jwxt_username');
+    if (!mounted) return;
+    setState(() => _termStartOverride = '');
+    widget.session.termStartOverride = '';
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('本地数据已清除')));
+  }
+
+  Future<void> _logout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('退出登录'),
+        content: const Text('将关闭当前会话并返回登录页，本地不会保留密码。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('退出'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    widget.session.close();
+    if (!mounted) return;
+    Navigator.of(context)
+        .pushReplacement(MaterialPageRoute(builder: (_) => const LoginPage()));
+  }
+
+  String get _effectiveTermStart => _termStartOverride.isNotEmpty
+      ? _termStartOverride
+      : (_schedule?.termStartDate ?? '');
+
+  int get _currentWeek {
+    final start = parseDate(_effectiveTermStart);
+    if (start != null) return weekOfTerm(start);
+    return _schedule?.currentWeek ?? 0;
+  }
+
+  Widget _buildBody() {
+    return IndexedStack(
+      index: _tab,
+      children: [
+        ScheduleView(
+          data: _schedule,
+          loading: _loadingSchedule,
+          error: _scheduleError,
+          termStartOverride: _termStartOverride,
+          onLoad: _loadSchedule,
+          onRetry: () => _loadSchedule(),
+        ),
+        CalendarView(
+          data: _calendar,
+          loading: _loadingCalendar,
+          error: _calendarError,
+          termStart: _effectiveTermStart,
+          currentWeek: _currentWeek,
+          onRefresh: _loadCalendar,
+        ),
+        GradesView(
+          data: _grades,
+          loading: _loadingGrades,
+          error: _gradeError,
+          onRefresh: _loadGrades,
+        ),
+        SettingsView(
+          profile: widget.session.profile,
+          username: widget.session.username,
+          demo: widget.session.demo,
+          termStart: _effectiveTermStart,
+          onTermStartChanged: _saveTermStart,
+          onClear: _clearTermStart,
+          onLogout: _logout,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final destinations = <NavigationDestination>[
+      const NavigationDestination(
+        icon: Icon(Icons.grid_view_outlined),
+        selectedIcon: Icon(Icons.grid_view),
+        label: '课表',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.calendar_month_outlined),
+        selectedIcon: Icon(Icons.calendar_month),
+        label: '校历',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.bar_chart_outlined),
+        selectedIcon: Icon(Icons.bar_chart),
+        label: '成绩',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.person_outline),
+        selectedIcon: Icon(Icons.person),
+        label: '我的',
+      ),
+    ];
+
+    if (wide) {
+      return Scaffold(
+        body: Row(
+          children: [
+            SizedBox(
+              width: 190,
+              child: NavigationRail(
+                selectedIndex: _tab,
+                onDestinationSelected: _selectTab,
+                labelType: NavigationRailLabelType.all,
+                leading: Padding(
+                  padding: const EdgeInsets.only(top: 16, bottom: 8),
+                  child: Column(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.asset(
+                          'assets/app-icon.png',
+                          width: 48,
+                          height: 48,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        '烟理校园',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ),
+                destinations: const [
+                  NavigationRailDestination(
+                    icon: Icon(Icons.grid_view_outlined),
+                    selectedIcon: Icon(Icons.grid_view),
+                    label: Text('课表'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.calendar_month_outlined),
+                    selectedIcon: Icon(Icons.calendar_month),
+                    label: Text('校历'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.bar_chart_outlined),
+                    selectedIcon: Icon(Icons.bar_chart),
+                    label: Text('成绩'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.person_outline),
+                    selectedIcon: Icon(Icons.person),
+                    label: Text('我的'),
+                  ),
+                ],
+              ),
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(child: _buildBody()),
+          ],
+        ),
+      );
+    }
+
+    return Scaffold(
+      body: _buildBody(),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: _selectTab,
+        destinations: destinations,
+      ),
+    );
+  }
+}

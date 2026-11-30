@@ -1,0 +1,118 @@
+# 烟理校园
+
+烟台理工学院（`jwxt.yitsd.edu.cn`，正方 V-9.0）校园信息客户端。当前提供课表、校历与成绩查询，后续扩展个人信息等功能；一套 Flutter 代码覆盖 **Windows / Android / iOS / macOS**。
+
+> 非官方学生工具，仅用于查询本人数据。
+
+![桌面端课表](docs/screenshots/schedule-desktop.png)
+
+## 为什么这次没有后端
+
+小程序受合法域名、Cookie 和 RSA 登录限制，必须加代理服务；原生应用没有这些限制：
+
+```
+应用 ──HTTPS + Cookie──▶ jwxt.yitsd.edu.cn
+      └─ 本地 RSA PKCS#1 v1.5 加密密码
+```
+
+- 登录密码在应用内用教务系统公钥加密后提交，不经过任何第三方服务器；
+- 会话 Cookie 只存在内存，退出即失效；
+- 不需要买域名、不需要备案、不需要部署后端。
+
+## 功能
+
+- 登录教务系统，自动读取姓名、学号；
+- 七列周课表：周次切换、学期切换、今日高亮、课程详情、下拉刷新；
+- 适配正方 V-9.0 的 JSON 课表接口，同时保留旧版 `kbtable` 页面解析；
+- 校历：优先读取教务系统校历；学生菜单未开放时，按教务处公开校历与开学日期生成教学周历；
+- 成绩查询：读取全部学期成绩，按学期筛选，展示已获学分、参考绩点与加权均分；未通过、重修、补考、缺考、学位课均有标识，点击可看课程成绩详情；
+- 内置演示模式，不联网也能看完整界面；
+
+![成绩页：学期筛选与课程成绩卡片](docs/screenshots/grades-mobile.png)
+- 深浅色主题，手机底部导航 / 桌面侧栏自适应。
+
+## 应用图标
+
+图标不是图片素材，也不是模型生成：由 [`tool/make_icon.py`](tool/make_icon.py) 用 Pillow + NumPy 纯代码绘制（渐变底、白色圆角卡片、校园主楼剪影的山墙/立柱/台阶，以及珊瑚色朝阳），输出 `assets/app-icon.png`，再由 `flutter_launcher_icons` 派生 Windows `.ico`、macOS `.icns`、Android mipmap 和 iOS `AppIcon`。
+
+```bash
+python3 tool/make_icon.py
+dart run flutter_launcher_icons
+```
+
+## 目录
+
+```
+lib/
+├── main.dart / app.dart        # 入口与主题
+├── app_session.dart            # 登录会话
+├── core/                       # 主题、周次计算
+├── jwxt/                       # 直连教务系统
+│   ├── client.dart             # Cookie、重定向、登录
+│   ├── rsa.dart                # PKCS#1 v1.5 加密
+│   ├── parsers.dart            # 课表、校历、成绩解析
+│   └── service.dart            # 课表、校历、成绩编排
+├── models/                     # 数据模型与演示数据
+├── pages/                      # 登录、课表、校历、成绩、我的
+└── widgets/                    # 课程详情弹层
+```
+
+## 安卓安装包
+
+本轮已在 Linux 构建出可直接安装的通用 APK（arm64-v8a / armeabi-v7a / x86_64，Android 7.0+）：
+
+```bash
+adb install -r dist/烟理校园-1.3.0-安卓.apk
+```
+
+该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
+
+## 本地运行
+
+要求 Flutter 3.50+：
+
+```bash
+flutter pub get
+flutter run -d windows     # 或 macos / 安卓设备 / iOS 模拟器
+```
+
+没有账号时，在登录页点「没有账号？先看看演示」，直接加载内置的 10 门课、20 周校历与 12 条演示成绩。
+
+## 测试
+
+```bash
+flutter test
+```
+
+23 项：课表表头/rowspan/合并列、V-9.0 JSON 课表、单双周、学期下拉、校历表格与图片、404 维护页防护、开学日期推断、成绩 JSON/缺考/重修/定性成绩/最佳成绩统计、成绩页筛选、RSA 密文长度、周次计算和登录页冒烟。
+
+另有一份本地模拟教务系统联调脚本：
+
+```bash
+node tool/mock_jwxt.js &
+dart run tool/integration_check.dart http://127.0.0.1:3200
+```
+
+会验证：错误密码拒绝、Cookie 会话、302 跳转、RSA 解密、课表 5 门课、校历 20 周。
+
+## 打包四端
+
+完整步骤、签名和常见报错见 [`docs/07-四端打包与发布.md`](docs/07-四端打包与发布.md)。
+
+```bash
+flutter build windows --release
+flutter build apk --release
+flutter build ipa --release          # macOS 上，需 Xcode 签名
+flutter build macos --release
+```
+
+仓库自带 `.github/workflows/build.yml`，推送 `v*` 标签或手动触发即可产出四端构建产物。
+
+## 安全与限制
+
+- 密码不落盘、不写日志；会话只在内存。
+- 登录接口在本机直连，失败次数受学校策略限制，别反复试错。
+- 学校若开启验证码，当前版本不支持，需要补验证码流程。
+- 课表模板改版时，用 `tool/mock_jwxt.js` 的思路抓页面后调整 `parsers.dart`。
+- 附件型校历只显示文件名，需在已登录浏览器中下载。
+- 请仅查询本人数据，不要改造成代查或批量抓取工具。

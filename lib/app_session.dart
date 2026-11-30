@@ -1,0 +1,68 @@
+import '../jwxt/client.dart';
+import '../jwxt/service.dart' as jwxt;
+import '../models/demo_data.dart';
+import '../models/models.dart';
+
+class AppSession {
+  AppSession({
+    required this.profile,
+    this.client,
+    this.demo = false,
+    this.username = '',
+    this.termStartOverride = '',
+  });
+
+  Profile profile;
+  final JwxtClient? client;
+  final bool demo;
+  final String username;
+  String termStartOverride;
+
+  ScheduleData? schedule;
+  GradeData? grades;
+
+  Future<ScheduleData> loadSchedule({String? semester}) async {
+    if (demo) {
+      final data = DemoData.schedule(semester: semester);
+      schedule = data;
+      return data;
+    }
+    final data = await jwxt.loadSchedule(
+      client!,
+      semester: semester,
+      profile: profile,
+      termStartOverride: termStartOverride,
+    );
+    if (data.profile != null && data.profile!.xm.isNotEmpty) {
+      profile = data.profile!;
+    }
+    schedule = data;
+    return data;
+  }
+
+  Future<GradeData> loadGrades() async {
+    if (demo) {
+      final data = DemoData.grades();
+      grades = data;
+      return data;
+    }
+    final data = await jwxt.loadGrades(client!);
+    grades = data;
+    return data;
+  }
+
+  Future<CalendarData> loadCalendar() async {
+    if (demo) return DemoData.calendar();
+    return jwxt.fetchCalendar(
+      client!,
+      termStart: termStartOverride.isNotEmpty
+          ? termStartOverride
+          : (schedule?.termStartDate ?? ''),
+      semesterLabel: schedule?.currentSemester?.label,
+    );
+  }
+
+  void close() {
+    client?.close();
+  }
+}
