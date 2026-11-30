@@ -138,32 +138,30 @@ class GithubReleaseClient {
 
 class UpdateService {
   const UpdateService({
-    GithubReleaseClient client = const GithubReleaseClient(),
-    TargetPlatform? platform,
-    Future<bool> Function(Uri uri)? launch,
-  }) : _client = client,
-       _platform = platform,
-       _launch = launch;
+    this.client = const GithubReleaseClient(),
+    this.platform,
+    this.launch,
+  });
 
-  final GithubReleaseClient _client;
-  final TargetPlatform? _platform;
-  final Future<bool> Function(Uri uri)? _launch;
+  final GithubReleaseClient client;
+  final TargetPlatform? platform;
+  final Future<bool> Function(Uri uri)? launch;
 
   Future<UpdateCheck> check({required String currentVersion}) async {
-    final release = await _client.fetchLatestRelease();
-    final platform = _platform ?? defaultTargetPlatform;
+    final release = await client.fetchLatestRelease();
+    final effectivePlatform = platform ?? defaultTargetPlatform;
     return UpdateCheck(
       currentVersion: normalizeVersion(currentVersion),
       latestVersion: release.version,
       release: release,
-      asset: selectReleaseAsset(release, platform),
+      asset: selectReleaseAsset(release, effectivePlatform),
     );
   }
 
   Future<void> openDownload(UpdateCheck check) async {
     final uri = Uri.parse(check.asset?.downloadUrl ?? check.release.htmlUrl);
-    final launch = _launch ?? _launchExternal;
-    final opened = await launch(uri);
+    final opener = launch ?? _launchExternal;
+    final opened = await opener(uri);
     if (!opened) throw const UpdateException('无法打开下载链接');
   }
 

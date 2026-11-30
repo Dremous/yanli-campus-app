@@ -6,9 +6,9 @@
 
 ![桌面端课表](docs/screenshots/schedule-desktop.png)
 
-## 为什么这次没有后端
+## 为什么没有后端
 
-小程序受合法域名、Cookie 和 RSA 登录限制，必须加代理服务；原生应用没有这些限制：
+原生应用直连教务系统，不需要额外代理服务：
 
 ```
 应用 ──HTTPS + Cookie──▶ jwxt.yitsd.edu.cn
@@ -69,7 +69,7 @@ lib/
 
 ## 安卓安装包
 
-1.3.4 由 GitHub Actions 在 Ubuntu 上构建可直接安装的通用 APK（arm64-v8a / armeabi-v7a / x86_64，Android 7.0+）：
+1.3.4 由 GitHub Actions 在 Ubuntu 上构建可直接安装的 APK（仅 arm64-v8a，Android 7.0+）：
 
 ```bash
 adb install -r dist/烟理校园-1.3.4-安卓.apk
