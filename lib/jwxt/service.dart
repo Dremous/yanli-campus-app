@@ -675,6 +675,15 @@ CalendarData _buildTermCalendar({
       ? DateTime(2027, 1, 26)
       : dateOfWeek(start, weeks + 1, 1);
   final holidays = _holidaysFor(year, term);
+  final holidayDates = <String>{};
+  for (final holiday in holidays) {
+    var day = DateTime(holiday.start.year, holiday.start.month, holiday.start.day);
+    final end = DateTime(holiday.end.year, holiday.end.month, holiday.end.day);
+    while (!day.isAfter(end)) {
+      holidayDates.add(formatMd(day));
+      day = day.add(const Duration(days: 1));
+    }
+  }
 
   final rows = <List<String>>[];
   for (var w = 1; w <= weeks; w++) {
@@ -707,6 +716,7 @@ CalendarData _buildTermCalendar({
     columns: const ['周次', '周一', '周二', '周三', '周四', '周五', '周六', '周日', '备注'],
     rows: rows,
     termStartDate: startText,
+    holidayDates: holidayDates,
     remoteUrl: sourceUrl,
   );
 }

@@ -213,6 +213,7 @@ class CalendarData {
     this.filename = '',
     this.imageBytes,
     this.termStartDate = '',
+    this.holidayDates = const {},
     this.demo = false,
   });
 
@@ -224,6 +225,9 @@ class CalendarData {
   final String filename;
   final Uint8List? imageBytes;
   final String termStartDate;
+
+  /// 需要高亮的法定假期日期，格式与表格日期列一致，如 `09-25`。
+  final Set<String> holidayDates;
   final bool demo;
 
   CalendarData copyWith({
@@ -241,6 +245,7 @@ class CalendarData {
       filename: filename ?? this.filename,
       imageBytes: imageBytes ?? this.imageBytes,
       termStartDate: termStartDate ?? this.termStartDate,
+      holidayDates: holidayDates,
       demo: demo,
     );
   }

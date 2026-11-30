@@ -313,6 +313,7 @@ class CacheStore {
         ? null
         : base64Encode(data.imageBytes!),
     'termStartDate': data.termStartDate,
+    'holidayDates': data.holidayDates.toList()..sort(),
     'demo': data.demo,
   };
 
@@ -336,6 +337,7 @@ class CacheStore {
           ? null
           : Uint8List.fromList(base64Decode(image)),
       termStartDate: _string(json['termStartDate']),
+      holidayDates: _list(json['holidayDates']).map(_string).toSet(),
       demo: json['demo'] == true,
     );
   }

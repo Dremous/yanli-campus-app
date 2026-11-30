@@ -240,22 +240,25 @@ class _TableView extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (data.rows.any(_isHolidayRow)) ...[
+                if (data.holidayDates.isNotEmpty ||
+                    data.rows.any(_isVacationRow)) ...[
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      Icon(
-                        Icons.beach_access_outlined,
+                      const Icon(
+                        Icons.event_available_outlined,
                         size: 15,
-                        color: const Color(0xFF9A6B00),
+                        color: Color(0xFF9A6B00),
                       ),
                       const SizedBox(width: 5),
-                      Text(
-                        '橙色行 = 法定假期 / 寒暑假',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: const Color(0xFF9A6B00),
-                          fontWeight: FontWeight.w600,
+                      Expanded(
+                        child: Text(
+                          '橙色日期 = 法定假期 · 琥珀行 = 寒暑假',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF9A6B00),
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
@@ -305,8 +308,9 @@ class _TableView extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final current = _isCurrentWeek(row);
-    final holiday = _isHolidayRow(row);
-    final rowColor = holiday
+    final vacation = _isVacationRow(row);
+    final hasHolidayText = _hasHolidayText(row);
+    final rowColor = vacation
         ? const Color(0xFFFFF3D6).withValues(alpha: dark ? 0.18 : 0.70)
         : (current
               ? scheme.primary.withValues(alpha: dark ? 0.12 : 0.07)
@@ -315,30 +319,63 @@ class _TableView extends StatelessWidget {
       color: rowColor == null ? null : WidgetStatePropertyAll(rowColor),
       cells: [
         for (var c = 0; c < row.length; c++)
-          DataCell(
-            Text(
-              row[c],
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight:
-                    (current && c == 0) ||
-                        (holiday && c == row.length - 1)
-                    ? FontWeight.w700
-                    : FontWeight.w400,
-                color: (current && c == 0)
-                    ? scheme.primary
-                    : (holiday && c == row.length - 1
-                          ? const Color(0xFF9A6B00)
-                          : scheme.onSurface.withValues(alpha: 0.72)),
-              ),
-            ),
+          _calendarCell(
+            context,
+            row,
+            c,
+            current: current,
+            hasHolidayText: hasHolidayText,
+            dark: dark,
           ),
       ],
     );
   }
 
-  bool _isHolidayRow(List<String> row) {
+  DataCell _calendarCell(
+    BuildContext context,
+    List<String> row,
+    int index, {
+    required bool current,
+    required bool hasHolidayText,
+    required bool dark,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final cell = row[index];
+    final holiday = index > 0 && data.holidayDates.contains(cell);
+    final note = index == row.length - 1 && hasHolidayText;
+    final emphasized = holiday || note || (current && index == 0);
+    final color = holiday || note
+        ? (dark ? const Color(0xFFFFD180) : const Color(0xFF9A6B00))
+        : (current && index == 0
+              ? scheme.primary
+              : scheme.onSurface.withValues(alpha: 0.72));
+    final text = Text(
+      cell,
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: emphasized ? FontWeight.w700 : FontWeight.w400,
+        color: color,
+      ),
+    );
+    if (!holiday) return DataCell(text);
+    return DataCell(
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFD180).withValues(alpha: dark ? 0.30 : 0.72),
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: text,
+      ),
+    );
+  }
+
+  bool _hasHolidayText(List<String> row) {
     return row.any((cell) => RegExp(r'假期|寒假|暑假').hasMatch(cell));
+  }
+
+  bool _isVacationRow(List<String> row) {
+    return row.any((cell) => RegExp(r'寒假|暑假').hasMatch(cell));
   }
 
   bool _isCurrentWeek(List<String> row) {

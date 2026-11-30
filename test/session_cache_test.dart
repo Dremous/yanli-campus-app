@@ -114,6 +114,7 @@ void main() {
       ],
       imageBytes: Uint8List.fromList([1, 2, 3]),
       termStartDate: '2026-08-31',
+      holidayDates: const {'09-25', '10-01'},
     );
 
     await CacheStore.saveCalendar('test-user', data);
@@ -123,6 +124,8 @@ void main() {
     expect(cached!.title, '2026-2027学年校历');
     expect(cached.rows.single, ['1', '08-31']);
     expect(cached.imageBytes, Uint8List.fromList([1, 2, 3]));
+    expect(cached.termStartDate, '2026-08-31');
+    expect(cached.holidayDates, {'09-25', '10-01'});
   });
 
   test('成绩缓存保留成绩与统计字段', () async {
