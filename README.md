@@ -75,7 +75,7 @@ lib/
 adb install -r dist/烟理校园-1.3.5-安卓.apk
 ```
 
-官方 APK SHA-256：Actions 构建后更新。该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
+官方 APK SHA-256：`48ed87a47f7ef1d68b3bb7d566bc1953ab42ae87ade2cde4354d3f0d954a742f`。该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
 
 四端安装包也可直接从 [v1.3.5 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.3.5) 下载，附 `SHA256SUMS.txt`。
 
