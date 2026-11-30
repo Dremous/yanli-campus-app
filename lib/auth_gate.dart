@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_session.dart';
+import 'core/cache_store.dart';
+import 'core/profile_store.dart';
 import 'jwxt/client.dart';
 import 'jwxt/session_store.dart';
-import 'models/models.dart';
 import 'pages/home_page.dart';
 import 'pages/login_page.dart';
 
@@ -27,23 +27,22 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _restore() async {
-    final prefs = await SharedPreferences.getInstance();
+    await CacheStore.migrateLegacyAll();
     final cookies = await SessionStore.readCookies();
-    final username = prefs.getString('jwxt_username') ?? '';
+    final localProfile = await ProfileStore.read();
 
-    if (cookies.isEmpty) {
+    if (cookies.isEmpty || localProfile == null) {
+      if (cookies.isNotEmpty) await SessionStore.clearCookies();
       if (mounted) setState(() => _checking = false);
       return;
     }
 
-    final xh = prefs.getString('jwxt_profile_xh') ?? username;
-    final xm = prefs.getString('jwxt_profile_xm') ?? '';
     final client = JwxtClient()..importCookies(cookies);
     final session = AppSession(
-      profile: Profile(xh: xh, xm: xm),
+      profile: localProfile.profile,
       client: client,
-      username: username,
-      termStartOverride: prefs.getString('jwxt_term_start') ?? '',
+      username: localProfile.username,
+      termStartOverride: localProfile.termStart,
     );
 
     if (!mounted) {

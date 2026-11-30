@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_session.dart';
+import '../core/profile_store.dart';
 import '../jwxt/client.dart';
 import '../jwxt/errors.dart';
 import '../jwxt/session_store.dart';
@@ -29,8 +29,8 @@ class _LoginPageState extends State<LoginPage> {
   void initState() {
     super.initState();
     _error = widget.notice;
-    SharedPreferences.getInstance().then((prefs) {
-      final saved = prefs.getString('jwxt_username') ?? '';
+    ProfileStore.read().then((profile) {
+      final saved = profile?.username ?? '';
       if (mounted && saved.isNotEmpty) _username.text = saved;
     });
   }
@@ -63,10 +63,7 @@ class _LoginPageState extends State<LoginPage> {
     final client = JwxtClient();
     try {
       final profile = await client.login(username, password);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('jwxt_username', username);
-      await prefs.setString('jwxt_profile_xh', profile.xh);
-      await prefs.setString('jwxt_profile_xm', profile.xm);
+      await ProfileStore.saveIdentity(username: username, profile: profile);
       if (_remember) {
         await SessionStore.saveCookies(client.exportCookies());
       } else {
@@ -174,7 +171,7 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '密码只在本机加密后提交，不保存密码。开启自动登录后仅保存教务会话。',
+                              '密码只在本机加密后提交，不保存密码。开启自动登录后仅加密保存教务会话、学号姓名与本地缓存。',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: scheme.onSurface.withValues(alpha: 0.56),
@@ -255,7 +252,7 @@ class _LoginPageState extends State<LoginPage> {
                               contentPadding: EdgeInsets.zero,
                               visualDensity: VisualDensity.compact,
                               title: const Text('自动登录'),
-                              subtitle: const Text('仅在本机保存登录会话，可随时退出清除'),
+                              subtitle: const Text('会话、学号姓名与缓存均加密保存在本机'),
                             ),
                             const SizedBox(height: 10),
                             FilledButton(

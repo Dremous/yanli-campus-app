@@ -1,90 +1,162 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/models.dart';
+import 'local_cipher.dart';
 
 /// 课表、校历、成绩的本地缓存。按学号隔离，只保存在本机。
 ///
-/// 启动时直接读缓存，只有用户主动刷新时才请求教务系统。
+/// 业务 JSON 用 AES-256-GCM 加密后写入 SharedPreferences，
+/// 主密钥保存在系统安全存储里。启动时直接读缓存，只有用户主动刷新时才请求教务系统。
 class CacheStore {
   CacheStore._();
 
-  static const _prefix = 'jwxt_cache_v1';
+  static const _prefix = 'jwxt_cache_v2';
+  static const _legacyPrefix = 'jwxt_cache_v1';
+  static const _kinds = ['schedule', 'calendar', 'grades'];
 
   static String _key(String kind, String username) {
     final user = username.isEmpty ? 'anonymous' : username;
     return '${_prefix}_${kind}_$user';
   }
 
+  static String _legacyKey(String kind, String username) {
+    final user = username.isEmpty ? 'anonymous' : username;
+    return '${_legacyPrefix}_${kind}_$user';
+  }
+
+  static String _aad(String kind, String username) {
+    final user = username.isEmpty ? 'anonymous' : username;
+    return 'cache:$kind:$user';
+  }
+
   static Future<void> saveSchedule(String username, ScheduleData data) async {
     if (data.demo) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _key('schedule', username),
-      jsonEncode(_scheduleToJson(data)),
-    );
+    await _writeJson('schedule', username, _scheduleToJson(data));
   }
 
   static Future<ScheduleData?> readSchedule(String username) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key('schedule', username));
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      return _scheduleFromJson(jsonDecode(raw) as Map<String, dynamic>);
-    } catch (_) {
-      await prefs.remove(_key('schedule', username));
-      return null;
-    }
+    final json = await _readJson('schedule', username);
+    return json == null ? null : _scheduleFromJson(json);
   }
 
   static Future<void> saveCalendar(String username, CalendarData data) async {
     if (data.demo) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _key('calendar', username),
-      jsonEncode(_calendarToJson(data)),
-    );
+    await _writeJson('calendar', username, _calendarToJson(data));
   }
 
   static Future<CalendarData?> readCalendar(String username) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key('calendar', username));
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      return _calendarFromJson(jsonDecode(raw) as Map<String, dynamic>);
-    } catch (_) {
-      await prefs.remove(_key('calendar', username));
-      return null;
-    }
+    final json = await _readJson('calendar', username);
+    return json == null ? null : _calendarFromJson(json);
   }
 
   static Future<void> saveGrades(String username, GradeData data) async {
     if (data.demo) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _key('grades', username),
-      jsonEncode(_gradesToJson(data)),
-    );
+    await _writeJson('grades', username, _gradesToJson(data));
   }
 
   static Future<GradeData?> readGrades(String username) async {
+    final json = await _readJson('grades', username);
+    return json == null ? null : _gradesFromJson(json);
+  }
+
+  /// 把旧版明文缓存全部迁移为加密缓存，包含同设备上其他学号的缓存。
+  static Future<void> migrateLegacyAll() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key('grades', username));
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      return _gradesFromJson(jsonDecode(raw) as Map<String, dynamic>);
-    } catch (_) {
-      await prefs.remove(_key('grades', username));
-      return null;
+    for (final kind in _kinds) {
+      final marker = '${_legacyPrefix}_${kind}_';
+      final keys = prefs
+          .getKeys()
+          .where((key) => key.startsWith(marker))
+          .toList();
+      for (final key in keys) {
+        final raw = prefs.getString(key);
+        if (raw == null || raw.isEmpty) {
+          await prefs.remove(key);
+          continue;
+        }
+        final username = key.substring(marker.length);
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is! Map) throw const FormatException('缓存格式错误');
+          final encrypted = await LocalCipher.encryptString(
+            raw,
+            aad: _aad(kind, username),
+          );
+          await prefs.setString(_key(kind, username), encrypted);
+          await prefs.remove(key);
+        } catch (error) {
+          // 无法解析的旧缓存直接丢弃；加密失败则保留原值，下次再试。
+          if (error is FormatException) await prefs.remove(key);
+          debugPrint('迁移旧缓存失败：$error');
+        }
+      }
     }
   }
 
   static Future<void> clearUser(String username) async {
     final prefs = await SharedPreferences.getInstance();
-    for (final kind in ['schedule', 'calendar', 'grades']) {
+    for (final kind in _kinds) {
       await prefs.remove(_key(kind, username));
+      await prefs.remove(_legacyKey(kind, username));
+    }
+  }
+
+  static Future<void> _writeJson(
+    String kind,
+    String username,
+    Map<String, dynamic> data,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encrypted = await LocalCipher.encryptString(
+        jsonEncode(data),
+        aad: _aad(kind, username),
+      );
+      await prefs.setString(_key(kind, username), encrypted);
+      await prefs.remove(_legacyKey(kind, username));
+    } catch (error) {
+      // 加密存储不可用时不影响本次刷新展示，只是下次打开没有缓存。
+      debugPrint('保存加密缓存失败：$error');
+    }
+  }
+
+  static Future<Map<String, dynamic>?> _readJson(
+    String kind,
+    String username,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_key(kind, username));
+
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final plain = await LocalCipher.decryptString(
+          raw,
+          aad: _aad(kind, username),
+        );
+        final decoded = jsonDecode(plain);
+        if (decoded is! Map) throw const FormatException('缓存格式错误');
+        return Map<String, dynamic>.from(decoded);
+      } catch (error) {
+        await prefs.remove(_key(kind, username));
+        debugPrint('加密缓存损坏，已删除：$error');
+      }
+    }
+
+    final legacy = prefs.getString(_legacyKey(kind, username));
+    if (legacy == null || legacy.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(legacy);
+      if (decoded is! Map) throw const FormatException('缓存格式错误');
+      final data = Map<String, dynamic>.from(decoded);
+      await _writeJson(kind, username, data);
+      return data;
+    } catch (error) {
+      await prefs.remove(_legacyKey(kind, username));
+      debugPrint('旧缓存损坏，已删除：$error');
+      return null;
     }
   }
 

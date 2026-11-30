@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_session.dart';
 import '../core/cache_store.dart';
+import '../core/profile_store.dart';
 import '../core/term.dart';
 import '../jwxt/errors.dart';
 import '../jwxt/session_store.dart';
@@ -43,11 +43,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _restoreCache() async {
+    final localProfile = await ProfileStore.read();
     if (widget.session.demo) {
-      final prefs = await SharedPreferences.getInstance();
       if (!mounted) return;
       setState(() {
-        _termStartOverride = prefs.getString('jwxt_term_start') ?? '';
+        _termStartOverride = localProfile?.termStart ?? '';
         widget.session.termStartOverride = _termStartOverride;
         _schedule = DemoData.schedule();
         _calendar = DemoData.calendar();
@@ -56,7 +56,6 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    final prefs = await SharedPreferences.getInstance();
     final username = widget.session.username;
     final cachedSchedule = await CacheStore.readSchedule(username);
     final cachedCalendar = await CacheStore.readCalendar(username);
@@ -67,7 +66,8 @@ class _HomePageState extends State<HomePage> {
       widget.session.profile = cachedProfile;
     }
     setState(() {
-      _termStartOverride = prefs.getString('jwxt_term_start') ?? '';
+      _termStartOverride =
+          localProfile?.termStart ?? widget.session.termStartOverride;
       widget.session.termStartOverride = _termStartOverride;
       _schedule = cachedSchedule;
       _calendar = cachedCalendar;
@@ -86,9 +86,10 @@ class _HomePageState extends State<HomePage> {
       await CacheStore.saveSchedule(widget.session.username, data);
       final profile = data.profile;
       if (profile != null && profile.xh.isNotEmpty) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('jwxt_profile_xh', profile.xh);
-        await prefs.setString('jwxt_profile_xm', profile.xm);
+        await ProfileStore.saveIdentity(
+          username: widget.session.username,
+          profile: profile,
+        );
       }
       if (!mounted) return;
       setState(() {
@@ -188,8 +189,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _saveTermStart(DateTime date) async {
     final text = formatDate(date);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('jwxt_term_start', text);
+    await ProfileStore.saveTermStart(text);
     if (!mounted) return;
     setState(() => _termStartOverride = text);
     widget.session.termStartOverride = text;
@@ -209,11 +209,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _clearTermStart() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('jwxt_term_start');
-    await prefs.remove('jwxt_username');
-    await prefs.remove('jwxt_profile_xh');
-    await prefs.remove('jwxt_profile_xm');
+    await ProfileStore.clear();
     await SessionStore.clearCookies();
     await CacheStore.clearUser(widget.session.username);
     if (!mounted) return;

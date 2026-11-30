@@ -1,15 +1,22 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yanli_campus/core/cache_store.dart';
+import 'package:yanli_campus/core/profile_store.dart';
+import 'package:yanli_campus/core/secure_storage.dart';
 import 'package:yanli_campus/jwxt/client.dart';
 import 'package:yanli_campus/jwxt/session_store.dart';
 import 'package:yanli_campus/models/models.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+  });
 
   test('登录会话 Cookie 可以加密读写和清除', () async {
     FlutterSecureStorage.setMockInitialValues({});
@@ -155,5 +162,109 @@ void main() {
     await CacheStore.clearUser('user-a');
     expect(await CacheStore.readGrades('user-a'), isNull);
     expect(await CacheStore.readGrades('user-b'), isNotNull);
+  });
+
+  test('课表、成绩缓存不会以明文写入 SharedPreferences', () async {
+    SharedPreferences.setMockInitialValues({});
+    final data = GradeData(
+      records: const [
+        GradeRecord(
+          key: 'grade-1',
+          academicYear: '2026-2027',
+          semester: '1',
+          courseName: '数据库原理及应用',
+          teacher: '张老师',
+          credits: 3,
+          scoreText: '92',
+        ),
+      ],
+      totalCount: 1,
+      fetchedAt: DateTime(2026, 11, 30),
+    );
+
+    await CacheStore.saveGrades('test-user', data);
+    final prefs = await SharedPreferences.getInstance();
+    final dump = prefs
+        .getKeys()
+        .map((key) => prefs.get(key).toString())
+        .join('\n');
+
+    expect(dump, isNot(contains('数据库原理及应用')));
+    expect(dump, isNot(contains('张老师')));
+  });
+
+  test('旧版明文身份会迁移到安全存储并删除明文', () async {
+    SharedPreferences.setMockInitialValues({
+      'jwxt_username': 'test-user',
+      'jwxt_profile_xh': 'test-user',
+      'jwxt_profile_xm': '测试同学',
+      'jwxt_term_start': '2026-08-31',
+    });
+
+    final profile = await ProfileStore.read();
+    expect(profile, isNotNull);
+    expect(profile!.username, 'test-user');
+    expect(profile.profile.displayName, '测试同学');
+    expect(profile.termStart, '2026-08-31');
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('jwxt_username'), isNull);
+    expect(prefs.getString('jwxt_profile_xm'), isNull);
+    expect(await secureStorage.read(key: 'jwxt_profile_v1'), isNotNull);
+  });
+
+  test('旧版明文成绩缓存会迁移为加密缓存', () async {
+    SharedPreferences.setMockInitialValues({
+      'jwxt_cache_v1_grades_test-user': jsonEncode({
+        'records': [
+          {
+            'key': 'grade-1',
+            'courseName': '数据库原理及应用',
+            'credits': 3,
+            'scoreText': '92',
+          },
+        ],
+        'totalCount': 1,
+        'fetchedAt': '2026-11-30T10:00:00.000',
+        'warning': '',
+        'demo': false,
+      }),
+    });
+
+    final cached = await CacheStore.readGrades('test-user');
+    expect(cached, isNotNull);
+    expect(cached!.records.single.courseName, '数据库原理及应用');
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('jwxt_cache_v1_grades_test-user'), isNull);
+    final encrypted = prefs.getString('jwxt_cache_v2_grades_test-user');
+    expect(encrypted, isNotNull);
+    expect(encrypted, isNot(contains('数据库原理及应用')));
+  });
+
+  test('加密缓存被挪到其他学号下会解密失败', () async {
+    SharedPreferences.setMockInitialValues({});
+    final data = GradeData(
+      records: const [
+        GradeRecord(
+          key: 'grade-1',
+          academicYear: '2026-2027',
+          semester: '1',
+          courseName: '数据库原理及应用',
+          scoreText: '92',
+        ),
+      ],
+      totalCount: 1,
+      fetchedAt: DateTime(2026, 11, 30),
+    );
+    await CacheStore.saveGrades('user-a', data);
+
+    final prefs = await SharedPreferences.getInstance();
+    final encrypted = prefs.getString('jwxt_cache_v2_grades_user-a');
+    expect(encrypted, isNotNull);
+    await prefs.setString('jwxt_cache_v2_grades_user-b', encrypted!);
+
+    expect(await CacheStore.readGrades('user-b'), isNull);
+    expect(prefs.getString('jwxt_cache_v2_grades_user-b'), isNull);
   });
 }
