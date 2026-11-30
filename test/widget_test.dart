@@ -1,17 +1,41 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yanli_campus/app.dart';
 import 'package:yanli_campus/app_session.dart';
 import 'package:yanli_campus/core/app_theme.dart';
+import 'package:yanli_campus/jwxt/session_store.dart';
 import 'package:yanli_campus/models/demo_data.dart';
 import 'package:yanli_campus/pages/home_page.dart';
 
 void main() {
   testWidgets('启动进入登录页', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(const YanliCampusApp());
+    await tester.pumpAndSettle();
     expect(find.text('烟理校园'), findsOneWidget);
     expect(find.text('登录教务系统'), findsOneWidget);
+    expect(find.text('自动登录'), findsOneWidget);
+  });
+
+  testWidgets('有本地会话时直接进入主页，不等待网络', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'jwxt_username': 'test-user',
+      'jwxt_profile_xh': 'test-user',
+      'jwxt_profile_xm': '测试同学',
+      'jwxt_term_start': '2026-08-31',
+    });
+    FlutterSecureStorage.setMockInitialValues({});
+    await SessionStore.saveCookies({'JSESSIONID': 'test-session'});
+
+    await tester.pumpWidget(const YanliCampusApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('课表'), findsWidgets);
+    expect(find.text('还没有课表数据'), findsOneWidget);
+    expect(find.text('登录教务系统'), findsNothing);
   });
 
   testWidgets('演示模式四个主标签，可懒加载成绩页', (tester) async {

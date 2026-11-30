@@ -2,8 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_session.dart';
+import '../core/cache_store.dart';
 import '../core/term.dart';
 import '../jwxt/errors.dart';
+import '../jwxt/session_store.dart';
+import '../models/demo_data.dart';
 import '../models/models.dart';
 import 'calendar_view.dart';
 import 'grades_view.dart';
@@ -36,17 +39,40 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _restoreAndLoad();
+    _restoreCache();
   }
 
-  Future<void> _restoreAndLoad() async {
+  Future<void> _restoreCache() async {
+    if (widget.session.demo) {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _termStartOverride = prefs.getString('jwxt_term_start') ?? '';
+        widget.session.termStartOverride = _termStartOverride;
+        _schedule = DemoData.schedule();
+        _calendar = DemoData.calendar();
+        _grades = DemoData.grades();
+      });
+      return;
+    }
+
     final prefs = await SharedPreferences.getInstance();
+    final username = widget.session.username;
+    final cachedSchedule = await CacheStore.readSchedule(username);
+    final cachedCalendar = await CacheStore.readCalendar(username);
+    final cachedGrades = await CacheStore.readGrades(username);
     if (!mounted) return;
-    setState(
-      () => _termStartOverride = prefs.getString('jwxt_term_start') ?? '',
-    );
-    widget.session.termStartOverride = _termStartOverride;
-    await _loadSchedule();
+    final cachedProfile = cachedSchedule?.profile;
+    if (cachedProfile != null && cachedProfile.xh.isNotEmpty) {
+      widget.session.profile = cachedProfile;
+    }
+    setState(() {
+      _termStartOverride = prefs.getString('jwxt_term_start') ?? '';
+      widget.session.termStartOverride = _termStartOverride;
+      _schedule = cachedSchedule;
+      _calendar = cachedCalendar;
+      _grades = cachedGrades;
+    });
   }
 
   Future<void> _loadSchedule({String? semester}) async {
@@ -55,13 +81,25 @@ class _HomePageState extends State<HomePage> {
       _scheduleError = null;
     });
     try {
+      await widget.session.ensureLoggedIn();
       final data = await widget.session.loadSchedule(semester: semester);
+      await CacheStore.saveSchedule(widget.session.username, data);
+      final profile = data.profile;
+      if (profile != null && profile.xh.isNotEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('jwxt_profile_xh', profile.xh);
+        await prefs.setString('jwxt_profile_xm', profile.xm);
+      }
       if (!mounted) return;
       setState(() {
         _schedule = data;
         _loadingSchedule = false;
       });
     } on JwxtException catch (e) {
+      if (e.code == 'SESSION_EXPIRED') {
+        await _handleSessionExpired();
+        return;
+      }
       if (!mounted) return;
       setState(() {
         _scheduleError = e.message;
@@ -83,13 +121,19 @@ class _HomePageState extends State<HomePage> {
       _calendarError = null;
     });
     try {
+      await widget.session.ensureLoggedIn();
       final data = await widget.session.loadCalendar();
+      await CacheStore.saveCalendar(widget.session.username, data);
       if (!mounted) return;
       setState(() {
         _calendar = data;
         _loadingCalendar = false;
       });
     } on JwxtException catch (e) {
+      if (e.code == 'SESSION_EXPIRED') {
+        await _handleSessionExpired();
+        return;
+      }
       if (!mounted) return;
       setState(() {
         _calendarError = e.message;
@@ -111,13 +155,19 @@ class _HomePageState extends State<HomePage> {
       _gradeError = null;
     });
     try {
+      await widget.session.ensureLoggedIn();
       final data = await widget.session.loadGrades();
+      await CacheStore.saveGrades(widget.session.username, data);
       if (!mounted) return;
       setState(() {
         _grades = data;
         _loadingGrades = false;
       });
     } on JwxtException catch (e) {
+      if (e.code == 'SESSION_EXPIRED') {
+        await _handleSessionExpired();
+        return;
+      }
       if (!mounted) return;
       setState(() {
         _gradeError = e.message;
@@ -134,12 +184,6 @@ class _HomePageState extends State<HomePage> {
 
   void _selectTab(int index) {
     setState(() => _tab = index);
-    if (index == 1 && _calendar == null && !_loadingCalendar) {
-      _loadCalendar();
-    }
-    if (index == 2 && _grades == null && !_loadingGrades) {
-      _loadGrades();
-    }
   }
 
   Future<void> _saveTermStart(DateTime date) async {
@@ -153,10 +197,25 @@ class _HomePageState extends State<HomePage> {
         .showSnackBar(SnackBar(content: Text('开学第一周已设为 $text')));
   }
 
+  Future<void> _handleSessionExpired() async {
+    await SessionStore.clearCookies();
+    widget.session.close();
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => const LoginPage(notice: '登录状态已失效，请重新登录'),
+      ),
+    );
+  }
+
   Future<void> _clearTermStart() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('jwxt_term_start');
     await prefs.remove('jwxt_username');
+    await prefs.remove('jwxt_profile_xh');
+    await prefs.remove('jwxt_profile_xm');
+    await SessionStore.clearCookies();
+    await CacheStore.clearUser(widget.session.username);
     if (!mounted) return;
     setState(() => _termStartOverride = '');
     widget.session.termStartOverride = '';
@@ -169,7 +228,7 @@ class _HomePageState extends State<HomePage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('退出登录'),
-        content: const Text('将关闭当前会话并返回登录页，本地不会保留密码。'),
+        content: const Text('将关闭当前会话、清除自动登录与本地缓存，并返回登录页。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -183,6 +242,8 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (confirmed != true) return;
+    await SessionStore.clearCookies();
+    await CacheStore.clearUser(widget.session.username);
     widget.session.close();
     if (!mounted) return;
     Navigator.of(context)

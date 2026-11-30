@@ -57,6 +57,18 @@ class JwxtClient {
   String get _cookieHeader =>
       _cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
 
+  Map<String, String> exportCookies() => Map<String, String>.from(_cookies);
+
+  void importCookies(Map<String, String> cookies) {
+    _cookies
+      ..clear()
+      ..addEntries(
+        cookies.entries.where(
+          (entry) => entry.key.isNotEmpty && entry.value.isNotEmpty,
+        ),
+      );
+  }
+
   void _storeCookies(HttpClientResponse res) {
     res.headers.forEach((name, values) {
       if (name.toLowerCase() != 'set-cookie') return;

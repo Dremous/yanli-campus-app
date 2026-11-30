@@ -4,11 +4,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../app_session.dart';
 import '../jwxt/client.dart';
 import '../jwxt/errors.dart';
+import '../jwxt/session_store.dart';
 import '../models/demo_data.dart';
 import 'home_page.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  const LoginPage({super.key, this.notice = ''});
+
+  final String notice;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -19,11 +22,13 @@ class _LoginPageState extends State<LoginPage> {
   final _password = TextEditingController();
   bool _loading = false;
   bool _obscure = true;
+  bool _remember = true;
   String _error = '';
 
   @override
   void initState() {
     super.initState();
+    _error = widget.notice;
     SharedPreferences.getInstance().then((prefs) {
       final saved = prefs.getString('jwxt_username') ?? '';
       if (mounted && saved.isNotEmpty) _username.text = saved;
@@ -60,6 +65,13 @@ class _LoginPageState extends State<LoginPage> {
       final profile = await client.login(username, password);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('jwxt_username', username);
+      await prefs.setString('jwxt_profile_xh', profile.xh);
+      await prefs.setString('jwxt_profile_xm', profile.xm);
+      if (_remember) {
+        await SessionStore.saveCookies(client.exportCookies());
+      } else {
+        await SessionStore.clearCookies();
+      }
       if (!mounted) {
         client.close();
         return;
@@ -162,7 +174,7 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '账号密码只在本机加密后提交，不保存密码。',
+                              '密码只在本机加密后提交，不保存密码。开启自动登录后仅保存教务会话。',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: scheme.onSurface.withValues(alpha: 0.56),
@@ -232,7 +244,20 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ),
                             ],
-                            const SizedBox(height: 18),
+                            CheckboxListTile(
+                              value: _remember,
+                              onChanged: _loading
+                                  ? null
+                                  : (value) => setState(
+                                      () => _remember = value ?? true,
+                                    ),
+                              controlAffinity: ListTileControlAffinity.leading,
+                              contentPadding: EdgeInsets.zero,
+                              visualDensity: VisualDensity.compact,
+                              title: const Text('自动登录'),
+                              subtitle: const Text('仅在本机保存登录会话，可随时退出清除'),
+                            ),
+                            const SizedBox(height: 10),
                             FilledButton(
                               onPressed: _loading ? null : _login,
                               child: _loading

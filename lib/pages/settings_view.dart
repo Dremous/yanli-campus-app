@@ -152,7 +152,7 @@ class SettingsView extends StatelessWidget {
                         leading: const Icon(Icons.cleaning_services_outlined),
                         title: const Text('清除本地数据'),
                         subtitle: Text(
-                          '清除记住的学号与手动设置的开学日期',
+                          '清除记住的学号、自动登录会话与本地缓存',
                           style: TextStyle(
                             fontSize: 12.5,
                             color: scheme.onSurface.withValues(alpha: 0.55),
@@ -184,9 +184,10 @@ class SettingsView extends StatelessWidget {
                           children: [
                             Text(
                               '1. 学号、密码只在本机使用，密码经教务系统公钥加密后提交，不保存明文。\n'
-                              '2. 登录会话只保存在内存，退出或关闭应用即失效。\n'
-                              '3. 课表、校历、成绩仅在本机展示，不上传任何第三方服务器。\n'
-                              '4. 本应用为非官方工具，请仅查询本人数据。',
+                              '2. 登录会话加密保存在本机，用于下次打开时自动恢复；退出登录或清除本地数据会删除。\n'
+                              '3. 课表、校历、成绩缓存在本机，只有点击刷新或切换学期时才重新拉取。\n'
+                              '4. 数据仅在本机展示，不上传任何第三方服务器。\n'
+                              '5. 本应用为非官方工具，请仅查询本人数据。',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 height: 1.7,
@@ -204,7 +205,7 @@ class SettingsView extends StatelessWidget {
                       const ListTile(
                         leading: Icon(Icons.info_outline),
                         title: Text('版本'),
-                        trailing: Text('1.3.0'),
+                        trailing: Text('1.3.1'),
                       ),
                     ],
                   ),
@@ -261,7 +262,7 @@ class SettingsView extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('清除本地数据'),
-        content: const Text('将删除记住的学号和手动设置的开学日期，不影响教务系统里的任何数据。'),
+        content: const Text('将删除记住的学号、自动登录会话和本地缓存，不影响教务系统里的任何数据。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),

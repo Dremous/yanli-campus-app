@@ -102,7 +102,9 @@ class _GradesViewState extends State<GradesView> {
                     )
                   else if (data == null)
                     _StatusCard(
-                      message: widget.error ?? '请检查网络后重试',
+                      title: widget.error == null ? '还没有成绩数据' : '成绩加载失败',
+                      message: widget.error ?? '点击刷新从教务系统获取，之后打开直接使用本地缓存',
+                      actionLabel: widget.error == null ? '获取成绩' : '重新加载',
                       onRetry: widget.onRefresh,
                     )
                   else ...[
@@ -560,10 +562,17 @@ class _ScoreBlock extends StatelessWidget {
 }
 
 class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.message, required this.onRetry});
+  const _StatusCard({
+    required this.message,
+    required this.onRetry,
+    this.title = '成绩加载失败',
+    this.actionLabel = '重新加载',
+  });
 
   final String message;
   final Future<void> Function() onRetry;
+  final String title;
+  final String actionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -579,9 +588,9 @@ class _StatusCard extends StatelessWidget {
               color: scheme.primary.withValues(alpha: 0.55),
             ),
             const SizedBox(height: 12),
-            const Text(
-              '成绩加载失败',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 7),
             Text(
@@ -597,7 +606,7 @@ class _StatusCard extends StatelessWidget {
             FilledButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('重新加载'),
+              label: Text(actionLabel),
             ),
           ],
         ),
@@ -632,7 +641,7 @@ class _EmptyCard extends StatelessWidget {
             ),
             const SizedBox(height: 7),
             Text(
-              '成绩发布后会自动出现在这里，可下拉刷新。',
+              '成绩发布后点击刷新获取，日常打开使用本地缓存。',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,

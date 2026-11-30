@@ -109,10 +109,10 @@ class _ScheduleViewState extends State<ScheduleView> {
                     )
                   else if (data == null)
                     _StatusCard(
-                      icon: Icons.cloud_off_outlined,
-                      title: '课表加载失败',
-                      message: widget.error ?? '请检查网络后重试',
-                      actionLabel: '重试',
+                      icon: Icons.cloud_download_outlined,
+                      title: widget.error == null ? '还没有课表数据' : '课表加载失败',
+                      message: widget.error ?? '点击刷新从教务系统获取，之后打开将直接使用本地缓存',
+                      actionLabel: widget.error == null ? '刷新' : '重试',
                       onAction: widget.onRetry,
                     )
                   else ...[
@@ -178,7 +178,7 @@ class _ScheduleViewState extends State<ScheduleView> {
               const SizedBox(height: 3),
               Text(
                 data == null
-                    ? '正在连接教务系统'
+                    ? '还没有缓存，点击刷新获取'
                     : '$name · ${data.currentSemester?.label ?? ''}',
                 style: TextStyle(
                   fontSize: 13,

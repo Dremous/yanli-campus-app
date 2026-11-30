@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'auth_gate.dart';
 import 'core/app_theme.dart';
-import 'pages/login_page.dart';
 
 class YanliCampusApp extends StatelessWidget {
   const YanliCampusApp({super.key});
@@ -14,7 +14,7 @@ class YanliCampusApp extends StatelessWidget {
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       themeMode: ThemeMode.system,
-      home: const LoginPage(),
+      home: const AuthGate(),
     );
   }
 }

@@ -1,4 +1,5 @@
 import '../jwxt/client.dart';
+import '../jwxt/errors.dart';
 import '../jwxt/service.dart' as jwxt;
 import '../models/demo_data.dart';
 import '../models/models.dart';
@@ -20,6 +21,13 @@ class AppSession {
 
   ScheduleData? schedule;
   GradeData? grades;
+
+  Future<void> ensureLoggedIn() async {
+    if (demo) return;
+    if (!await client!.verifySession()) {
+      throw JwxtException('SESSION_EXPIRED', '登录状态已失效，请重新登录');
+    }
+  }
 
   Future<ScheduleData> loadSchedule({String? semester}) async {
     if (demo) {

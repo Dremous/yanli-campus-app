@@ -1,0 +1,159 @@
+import 'dart:typed_data';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yanli_campus/core/cache_store.dart';
+import 'package:yanli_campus/jwxt/client.dart';
+import 'package:yanli_campus/jwxt/session_store.dart';
+import 'package:yanli_campus/models/models.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('登录会话 Cookie 可以加密读写和清除', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await SessionStore.saveCookies({
+      'JSESSIONID': 'test-session',
+      'route': 'test-route',
+    });
+
+    expect(await SessionStore.readCookies(), {
+      'JSESSIONID': 'test-session',
+      'route': 'test-route',
+    });
+
+    await SessionStore.clearCookies();
+    expect(await SessionStore.readCookies(), isEmpty);
+  });
+
+  test('客户端可以导入和导出会话 Cookie', () {
+    final client = JwxtClient()
+      ..importCookies({'JSESSIONID': 'abc', 'route': 'def'});
+
+    expect(client.exportCookies(), {'JSESSIONID': 'abc', 'route': 'def'});
+    client.close();
+  });
+
+  test('课表缓存往返不丢失课程与学期', () async {
+    SharedPreferences.setMockInitialValues({});
+    final data = ScheduleData(
+      semesters: const [
+        Semester(value: '2026|3', label: '2026-2027学年第一学期', selected: true),
+      ],
+      currentSemester: const Semester(
+        value: '2026|3',
+        label: '2026-2027学年第一学期',
+        selected: true,
+      ),
+      days: const [DayInfo(index: 1, label: '星期一', short: '一')],
+      sections: const [
+        Section(index: 1, label: '第1节', start: '08:00', end: '08:45'),
+      ],
+      courses: const [
+        Course(
+          id: 'course-1',
+          name: '数据库原理及应用',
+          day: 1,
+          startSection: 1,
+          endSection: 2,
+          span: 2,
+          weeks: [1, 2, 3],
+          weekText: '1-3周',
+          raw: '数据库原理及应用',
+          color: 1,
+          teacher: '张老师',
+          room: 'A101',
+        ),
+      ],
+      empty: false,
+      warning: '',
+      termStartDate: '2026-08-31',
+      currentWeek: 10,
+      fetchedAt: DateTime(2026, 11, 30, 9),
+      profile: const Profile(xh: 'test-user', xm: '测试同学'),
+    );
+
+    await CacheStore.saveSchedule('test-user', data);
+    final cached = await CacheStore.readSchedule('test-user');
+
+    expect(cached, isNotNull);
+    expect(cached!.courses.single.name, '数据库原理及应用');
+    expect(cached.currentSemester?.value, '2026|3');
+    expect(cached.profile?.displayName, '测试同学');
+    expect(cached.termStartDate, '2026-08-31');
+    expect(cached.fetchedAt, DateTime(2026, 11, 30, 9));
+  });
+
+  test('校历缓存保留表格和图片', () async {
+    SharedPreferences.setMockInitialValues({});
+    final data = CalendarData(
+      kind: CalendarKind.table,
+      title: '2026-2027学年校历',
+      columns: const ['周次', '日期'],
+      rows: const [
+        ['1', '08-31'],
+      ],
+      imageBytes: Uint8List.fromList([1, 2, 3]),
+      termStartDate: '2026-08-31',
+    );
+
+    await CacheStore.saveCalendar('test-user', data);
+    final cached = await CacheStore.readCalendar('test-user');
+
+    expect(cached, isNotNull);
+    expect(cached!.title, '2026-2027学年校历');
+    expect(cached.rows.single, ['1', '08-31']);
+    expect(cached.imageBytes, Uint8List.fromList([1, 2, 3]));
+  });
+
+  test('成绩缓存保留成绩与统计字段', () async {
+    SharedPreferences.setMockInitialValues({});
+    final data = GradeData(
+      records: const [
+        GradeRecord(
+          key: 'grade-1',
+          academicYear: '2026-2027',
+          semester: '1',
+          courseCode: 'DB001',
+          courseName: '数据库原理及应用',
+          courseType: '必修',
+          credits: 3,
+          scoreText: '92',
+          score: 92,
+          gradePoint: 4.2,
+          examType: '正常',
+          degreeCourse: true,
+        ),
+      ],
+      totalCount: 1,
+      fetchedAt: DateTime(2026, 11, 30, 10),
+    );
+
+    await CacheStore.saveGrades('test-user', data);
+    final cached = await CacheStore.readGrades('test-user');
+
+    expect(cached, isNotNull);
+    expect(cached!.records.single.courseName, '数据库原理及应用');
+    expect(cached.records.single.score, 92);
+    expect(cached.records.single.degreeCourse, isTrue);
+    expect(cached.earnedCredits, 3);
+  });
+
+  test('缓存按学号隔离并可单独清理', () async {
+    SharedPreferences.setMockInitialValues({});
+    final data = GradeData(
+      records: const [],
+      totalCount: 0,
+      fetchedAt: DateTime(2026, 11, 30),
+    );
+
+    await CacheStore.saveGrades('user-a', data);
+    await CacheStore.saveGrades('user-b', data);
+    expect(await CacheStore.readGrades('user-a'), isNotNull);
+
+    await CacheStore.clearUser('user-a');
+    expect(await CacheStore.readGrades('user-a'), isNull);
+    expect(await CacheStore.readGrades('user-b'), isNotNull);
+  });
+}

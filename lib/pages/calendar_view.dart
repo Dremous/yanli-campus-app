@@ -102,7 +102,9 @@ class CalendarView extends StatelessWidget {
                     )
                   else if (data == null)
                     _StatusCard(
-                      message: error ?? '请检查网络后重试',
+                      title: error == null ? '还没有校历数据' : '校历加载失败',
+                      message: error ?? '点击刷新从教务系统获取，之后打开直接使用本地缓存',
+                      actionLabel: error == null ? '获取校历' : '重试',
                       onRetry: onRefresh,
                     )
                   else ...[
@@ -358,10 +360,17 @@ class _FileView extends StatelessWidget {
 }
 
 class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.message, required this.onRetry});
+  const _StatusCard({
+    required this.message,
+    required this.onRetry,
+    this.title = '校历加载失败',
+    this.actionLabel = '重试',
+  });
 
   final String message;
   final Future<void> Function() onRetry;
+  final String title;
+  final String actionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -377,9 +386,9 @@ class _StatusCard extends StatelessWidget {
               color: scheme.onSurface.withValues(alpha: 0.35),
             ),
             const SizedBox(height: 12),
-            const Text(
-              '校历加载失败',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
             Text(
@@ -396,7 +405,7 @@ class _StatusCard extends StatelessWidget {
               onPressed: () {
                 onRetry();
               },
-              child: const Text('重试'),
+              child: Text(actionLabel),
             ),
           ],
         ),
