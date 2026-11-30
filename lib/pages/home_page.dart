@@ -11,6 +11,7 @@ import '../models/models.dart';
 import 'calendar_view.dart';
 import 'grades_view.dart';
 import 'login_page.dart';
+import 'personal_info_page.dart';
 import 'schedule_view.dart';
 import 'settings_view.dart';
 
@@ -187,6 +188,23 @@ class _HomePageState extends State<HomePage> {
     setState(() => _tab = index);
   }
 
+  void _openProfile() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PersonalInfoPage(
+          profile: widget.session.profile,
+          username: widget.session.username,
+          demo: widget.session.demo,
+          termStart: _effectiveTermStart,
+          currentWeek: _currentWeek,
+          schedule: _schedule,
+          calendar: _calendar,
+          grades: _grades,
+        ),
+      ),
+    );
+  }
+
   Future<void> _saveTermStart(DateTime date) async {
     final text = formatDate(date);
     await ProfileStore.saveTermStart(text);
@@ -287,6 +305,7 @@ class _HomePageState extends State<HomePage> {
           username: widget.session.username,
           demo: widget.session.demo,
           termStart: _effectiveTermStart,
+          onOpenProfile: _openProfile,
           onTermStartChanged: _saveTermStart,
           onClear: _clearTermStart,
           onLogout: _logout,

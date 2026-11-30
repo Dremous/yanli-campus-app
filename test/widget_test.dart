@@ -8,6 +8,7 @@ import 'package:yanli_campus/core/app_theme.dart';
 import 'package:yanli_campus/jwxt/session_store.dart';
 import 'package:yanli_campus/models/demo_data.dart';
 import 'package:yanli_campus/pages/home_page.dart';
+import 'package:yanli_campus/pages/personal_info_page.dart';
 
 void main() {
   testWidgets('启动进入登录页', (tester) async {
@@ -61,5 +62,35 @@ void main() {
 
     expect(find.text('学业概览'), findsOneWidget);
     expect(find.text('数据库原理及应用'), findsOneWidget);
+  });
+
+  testWidgets('个人信息页展示账号、学期与隐私状态', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: PersonalInfoPage(
+          profile: DemoData.profile,
+          username: '演示账号',
+          demo: true,
+          termStart: '2026-08-31',
+          currentWeek: 11,
+          schedule: DemoData.schedule(),
+          calendar: DemoData.calendar(),
+          grades: DemoData.grades(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('个人信息'), findsOneWidget);
+    expect(find.text('演示同学'), findsWidgets);
+    expect(find.text('第 11 周'), findsOneWidget);
+    expect(find.text('AES-256-GCM 加密缓存'), findsOneWidget);
+    expect(find.text('演示数据 · 不写入缓存'), findsWidgets);
   });
 }

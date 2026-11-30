@@ -10,6 +10,7 @@ class SettingsView extends StatelessWidget {
     required this.username,
     required this.demo,
     required this.termStart,
+    required this.onOpenProfile,
     required this.onTermStartChanged,
     required this.onClear,
     required this.onLogout,
@@ -19,6 +20,7 @@ class SettingsView extends StatelessWidget {
   final String username;
   final bool demo;
   final String termStart;
+  final VoidCallback onOpenProfile;
   final Future<void> Function(DateTime date) onTermStartChanged;
   final Future<void> Function() onClear;
   final Future<void> Function() onLogout;
@@ -126,6 +128,23 @@ class SettingsView extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 20),
+                _SectionTitle(text: '账号'),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.person_search_outlined),
+                    title: const Text('个人信息'),
+                    subtitle: Text(
+                      '姓名、学号、学期与本地数据状态',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: scheme.onSurface.withValues(alpha: 0.55),
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: onOpenProfile,
+                  ),
+                ),
+                const SizedBox(height: 20),
                 _SectionTitle(text: '教学设置'),
                 Card(
                   child: Column(
@@ -205,7 +224,7 @@ class SettingsView extends StatelessWidget {
                       const ListTile(
                         leading: Icon(Icons.info_outline),
                         title: Text('版本'),
-                        trailing: Text('1.3.2'),
+                        trailing: Text('1.3.3'),
                       ),
                     ],
                   ),
