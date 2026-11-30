@@ -106,7 +106,7 @@ flutter build ipa --release          # macOS 上，需 Xcode 签名
 flutter build macos --release
 ```
 
-仓库自带 `.github/workflows/build.yml`，推送 `v*` 标签或手动触发即可产出四端构建产物。
+仓库自带 `.github/workflows/build.yml`。推送 `v*` 标签后，Actions 会编译四端并自动创建同名 GitHub Release；手动触发只产出四端构建产物，不发布 Release。
 
 ## 安全与限制
 
