@@ -184,7 +184,8 @@ jobs:
               }
               # jsDelivr 对 GitHub 单文件有 20 MB 限制；超限文件保留 GitHub 原链接。
               if size <= 20_000_000:
-                  item['cdn_url'] = f'{cdn_base}/{path.name}'
+                  # 版本查询参数可绕过 jsDelivr 对同名文件的旧缓存/旧 403。
+                  item['cdn_url'] = f'{cdn_base}/{path.name}?v={version}'
               assets.append(item)
 
           manifest = {
