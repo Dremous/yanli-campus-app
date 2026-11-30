@@ -39,6 +39,14 @@ android {
     }
 
     signingConfigs {
+        // 固定调试签名：所有 Actions 构建与本地构建都用同一把证书，
+        // 安卓覆盖安装时不会因签名变化要求先卸载（卸载会丢本地会话和缓存）。
+        getByName("debug") {
+            storeFile = rootProject.file("keystore/yanli-debug.jks")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             if (keystorePropertiesFile.exists()) {
                 keyAlias = keystoreProperties["keyAlias"] as String

@@ -12,3 +12,5 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+# 仅此一把是公开的调试证书，用于保证各版本覆盖安装签名一致
+!keystore/yanli-debug.jks
