@@ -1,0 +1,4 @@
+54ab7183fbdfde51aaf668a2d0753436b883becadc9dd267670b8801a0eec0a6  yanli-campus-1.4.1-android.apk
+b99928bb6b483bfd1b6b9c77675646221963b2f57e074a883f390a6226d8dbb1  yanli-campus-1.4.1-ios-unsigned.zip
+993fa958662dd29e7d2e398faea10b304baf38d1a815862bc1b0327bf711b6e8  yanli-campus-1.4.1-macos-unsigned.zip
+aa29dbe956271dd40a7f42ac17c215ae02d310b6780b56994ae59e9d3c46712e  yanli-campus-1.4.1-windows-x64.zip

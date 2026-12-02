@@ -1,0 +1,39 @@
+{
+  "tag_name": "v1.4.1",
+  "version": "1.4.1",
+  "html_url": "https://github.com/Dremous/yanli-campus-app/releases/tag/v1.4.1",
+  "body": "## 烟理校园 1.4.1\n\n清理未使用的 cupertino_icons 依赖；新增学分进度、毕业预警与目标绩点/均分计算器；修复课表学期下拉只显示到 2024-2025 第一学期的问题；法定假期按具体日期标记，寒暑假备注保留。",
+  "published_at": "2026-12-02T06:37:56Z",
+  "assets": [
+    {
+      "name": "SHA256SUMS.txt",
+      "size": 404,
+      "browser_download_url": "https://github.com/Dremous/yanli-campus-app/releases/download/v1.4.1/SHA256SUMS.txt",
+      "cdn_url": "https://cdn.jsdelivr.net/gh/Dremous/yanli-campus-app@cdn/SHA256SUMS.txt?v=1.4.1"
+    },
+    {
+      "name": "yanli-campus-1.4.1-android.apk",
+      "size": 19663345,
+      "browser_download_url": "https://github.com/Dremous/yanli-campus-app/releases/download/v1.4.1/yanli-campus-1.4.1-android.apk",
+      "cdn_url": "https://cdn.jsdelivr.net/gh/Dremous/yanli-campus-app@cdn/yanli-campus-1.4.1-android.apk?v=1.4.1"
+    },
+    {
+      "name": "yanli-campus-1.4.1-ios-unsigned.zip",
+      "size": 8444334,
+      "browser_download_url": "https://github.com/Dremous/yanli-campus-app/releases/download/v1.4.1/yanli-campus-1.4.1-ios-unsigned.zip",
+      "cdn_url": "https://cdn.jsdelivr.net/gh/Dremous/yanli-campus-app@cdn/yanli-campus-1.4.1-ios-unsigned.zip?v=1.4.1"
+    },
+    {
+      "name": "yanli-campus-1.4.1-macos-unsigned.zip",
+      "size": 19926076,
+      "browser_download_url": "https://github.com/Dremous/yanli-campus-app/releases/download/v1.4.1/yanli-campus-1.4.1-macos-unsigned.zip",
+      "cdn_url": "https://cdn.jsdelivr.net/gh/Dremous/yanli-campus-app@cdn/yanli-campus-1.4.1-macos-unsigned.zip?v=1.4.1"
+    },
+    {
+      "name": "yanli-campus-1.4.1-windows-x64.zip",
+      "size": 12852832,
+      "browser_download_url": "https://github.com/Dremous/yanli-campus-app/releases/download/v1.4.1/yanli-campus-1.4.1-windows-x64.zip",
+      "cdn_url": "https://cdn.jsdelivr.net/gh/Dremous/yanli-campus-app@cdn/yanli-campus-1.4.1-windows-x64.zip?v=1.4.1"
+    }
+  ]
+}
