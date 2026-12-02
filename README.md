@@ -76,7 +76,7 @@ lib/
 adb install -r dist/烟理校园-1.4.0-安卓.apk
 ```
 
-官方 APK 的大小与 SHA-256 在 Actions 构建完成后补充。该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
+官方 APK：19,663,935 字节，SHA-256 `015fbbf89b18c549afdef4256709bf3a9fe5fbf02127a82010f3b76cf74cb477`。该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
 
 四端安装包也可直接从 [v1.4.0 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.4.0) 下载，附 `SHA256SUMS.txt`。
 
