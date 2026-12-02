@@ -192,7 +192,7 @@ jobs:
               'tag_name': tag,
               'version': version,
               'html_url': release_page,
-              'body': f'## 烟理校园 {version}\n\n新增学分进度、毕业预警与目标绩点/均分计算器；修复课表学期下拉只显示到 2024-2025 第一学期的问题；法定假期按具体日期标记，寒暑假备注保留。',
+              'body': f'## 烟理校园 {version}\n\n清理未使用的 cupertino_icons 依赖；新增学分进度、毕业预警与目标绩点/均分计算器；修复课表学期下拉只显示到 2024-2025 第一学期的问题；法定假期按具体日期标记，寒暑假备注保留。',
               'published_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
               'assets': assets,
           }
