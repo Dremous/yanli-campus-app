@@ -29,6 +29,8 @@ void main() {
     expect(find.text('全部学期'), findsOneWidget);
     expect(find.text('2025-2026 第2学期'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('2025-2026 第2学期'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('2025-2026 第2学期'));
     await tester.pumpAndSettle();
 
