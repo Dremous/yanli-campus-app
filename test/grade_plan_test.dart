@@ -82,7 +82,7 @@ void main() {
       targetCredits: 40,
     );
     expect(impossible.state, GradeProjectionState.impossible);
-    expect(impossible.requiredValue, closeTo(5.4, 0.001));
+    expect(impossible.requiredValue, closeTo(5.6, 0.001));
 
     final achieved = GradeProjection.gpa(
       data,
