@@ -496,4 +496,113 @@ class GradeData {
   int get uniqueCourseCount => _bestRecords.length;
 
   int get passedCourseCount => _bestRecords.where((r) => r.passed).length;
+
+  List<GradeRecord> get failedRecords =>
+      _bestRecords.where((r) => !r.passed).toList(growable: false);
+
+  int get failedCourseCount => failedRecords.length;
+
+  int get failedDegreeCourseCount =>
+      failedRecords.where((r) => r.degreeCourse).length;
+
+  /// 参与绩点计算的已通过学分；部分课程只有等级成绩或没有绩点，不能计入分母。
+  double get gpaCredits => _bestRecords
+      .where((r) => r.passed && r.credits > 0 && (r.gradePoint ?? 0) > 0)
+      .fold<double>(0, (sum, r) => sum + r.credits);
+
+  /// 参与均分计算的已通过学分。
+  double get scoredCredits => _bestRecords
+      .where((r) => r.passed && r.credits > 0 && r.score != null)
+      .fold<double>(0, (sum, r) => sum + r.credits);
+}
+
+enum GradeProjectionState { achieved, possible, impossible, unavailable }
+
+/// 目标绩点/均分反推结果：剩余学分需要达到的平均水平。
+class GradeProjection {
+  const GradeProjection({
+    required this.currentValue,
+    required this.currentCredits,
+    required this.targetValue,
+    required this.remainingCredits,
+    required this.requiredValue,
+    required this.maxValue,
+  });
+
+  final double currentValue;
+  final double currentCredits;
+  final double targetValue;
+  final double remainingCredits;
+  final double requiredValue;
+  final double maxValue;
+
+  GradeProjectionState get state {
+    if (remainingCredits <= 0) {
+      if (currentCredits <= 0) return GradeProjectionState.unavailable;
+      return currentValue + 0.000001 >= targetValue
+          ? GradeProjectionState.achieved
+          : GradeProjectionState.impossible;
+    }
+    if (requiredValue <= 0) return GradeProjectionState.achieved;
+    if (requiredValue > maxValue + 0.000001) {
+      return GradeProjectionState.impossible;
+    }
+    return GradeProjectionState.possible;
+  }
+
+  static GradeProjection gpa(
+    GradeData data, {
+    required double targetGpa,
+    required double targetCredits,
+  }) {
+    return _project(
+      currentValue: data.averageGradePoint,
+      currentCredits: data.gpaCredits,
+      earnedCredits: data.earnedCredits,
+      targetValue: targetGpa,
+      targetCredits: targetCredits,
+      maxValue: 5.0,
+    );
+  }
+
+  static GradeProjection score(
+    GradeData data, {
+    required double targetScore,
+    required double targetCredits,
+  }) {
+    return _project(
+      currentValue: data.averageScore,
+      currentCredits: data.scoredCredits,
+      earnedCredits: data.earnedCredits,
+      targetValue: targetScore,
+      targetCredits: targetCredits,
+      maxValue: 100.0,
+    );
+  }
+
+  static GradeProjection _project({
+    required double currentValue,
+    required double currentCredits,
+    required double earnedCredits,
+    required double targetValue,
+    required double targetCredits,
+    required double maxValue,
+  }) {
+    final remaining = targetCredits > earnedCredits
+        ? targetCredits - earnedCredits
+        : 0.0;
+    final totalCredits = currentCredits + remaining;
+    final required = remaining <= 0
+        ? 0.0
+        : (targetValue * totalCredits - currentValue * currentCredits) /
+              remaining;
+    return GradeProjection(
+      currentValue: currentValue,
+      currentCredits: currentCredits,
+      targetValue: targetValue,
+      remainingCredits: remaining,
+      requiredValue: required,
+      maxValue: maxValue,
+    );
+  }
 }

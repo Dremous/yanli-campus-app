@@ -23,6 +23,8 @@ void main() {
 
     expect(find.text('成绩'), findsOneWidget);
     expect(find.text('学业概览'), findsOneWidget);
+    expect(find.text('学业规划'), findsOneWidget);
+    expect(find.text('目标绩点'), findsOneWidget);
     expect(find.text('数据库原理及应用'), findsOneWidget);
     expect(find.text('全部学期'), findsOneWidget);
     expect(find.text('2025-2026 第2学期'), findsOneWidget);

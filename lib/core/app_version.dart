@@ -1,5 +1,5 @@
-const String appVersion = '1.3.10';
-const int appBuildNumber = 14;
+const String appVersion = '1.4.0';
+const int appBuildNumber = 15;
 
 const String githubRepo = 'Dremous/yanli-campus-app';
 const String githubLatestReleaseUrl =
