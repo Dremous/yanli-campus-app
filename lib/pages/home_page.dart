@@ -12,6 +12,7 @@ import '../models/demo_data.dart';
 import '../models/models.dart';
 import '../widgets/update_prompt.dart';
 import 'calendar_view.dart';
+import 'electricity_page.dart';
 import 'grades_view.dart';
 import 'login_page.dart';
 import 'personal_info_page.dart';
@@ -42,6 +43,7 @@ class _HomePageState extends State<HomePage> {
   String _termStartOverride = '';
   String? _calendarSemester;
   bool _checkingUpdate = false;
+  bool _electricityStarted = false;
   String _updateMessage = '';
 
   @override
@@ -219,7 +221,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _selectTab(int index) {
-    setState(() => _tab = index);
+    setState(() {
+      _tab = index;
+      if (index == 3) _electricityStarted = true;
+    });
   }
 
   void _openProfile() {
@@ -411,6 +416,10 @@ class _HomePageState extends State<HomePage> {
           error: _gradeError,
           onRefresh: _loadGrades,
         ),
+        if (_electricityStarted)
+          ElectricityPage(demo: widget.session.demo, embedded: true)
+        else
+          const SizedBox.shrink(),
         SettingsView(
           profile: widget.session.profile,
           username: widget.session.username,
@@ -446,6 +455,11 @@ class _HomePageState extends State<HomePage> {
         icon: Icon(Icons.bar_chart_outlined),
         selectedIcon: Icon(Icons.bar_chart),
         label: '成绩',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.bolt_outlined),
+        selectedIcon: Icon(Icons.bolt),
+        label: '电费',
       ),
       const NavigationDestination(
         icon: Icon(Icons.person_outline),
@@ -499,6 +513,11 @@ class _HomePageState extends State<HomePage> {
                     icon: Icon(Icons.bar_chart_outlined),
                     selectedIcon: Icon(Icons.bar_chart),
                     label: Text('成绩'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.bolt_outlined),
+                    selectedIcon: Icon(Icons.bolt),
+                    label: Text('电费'),
                   ),
                   NavigationRailDestination(
                     icon: Icon(Icons.person_outline),

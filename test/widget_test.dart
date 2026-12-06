@@ -40,7 +40,7 @@ void main() {
     expect(find.text('登录教务系统'), findsNothing);
   });
 
-  testWidgets('演示模式四个主标签，可懒加载成绩页', (tester) async {
+  testWidgets('演示模式五个主标签，可懒加载成绩与电费页', (tester) async {
     tester.view.physicalSize = const Size(430, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -55,7 +55,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    expect(find.byType(NavigationDestination), findsNWidgets(5));
     expect(find.text('课表'), findsWidgets);
 
     await tester.tap(find.byIcon(Icons.bar_chart_outlined));
@@ -63,6 +63,12 @@ void main() {
 
     expect(find.text('学业概览'), findsOneWidget);
     expect(find.text('数据库原理及应用'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.bolt_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('空调电费'), findsOneWidget);
+    expect(find.text('演示模式暂不连接电费系统'), findsOneWidget);
   });
 
   testWidgets('个人信息页展示账号、学期与隐私状态', (tester) async {
@@ -120,6 +126,6 @@ void main() {
     await tester.tap(find.byIcon(Icons.person_outline));
     await tester.pumpAndSettle();
     expect(find.text('检查更新'), findsOneWidget);
-    expect(find.text('1.4.1'), findsOneWidget);
+    expect(find.text('1.5.0'), findsOneWidget);
   });
 }
