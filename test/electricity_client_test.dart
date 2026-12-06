@@ -64,30 +64,29 @@ void main() {
               'data': null,
             }),
           );
-          await request.response.close();
-          return;
+        } else {
+          request.response.write(
+            jsonEncode({
+              'success': '1',
+              'data': [
+                {
+                  'meterID': '7953',
+                  'roomID': '6428',
+                  'roomNo': '1#南-1-101',
+                  'meterType': '1',
+                  'meterSN': '01002',
+                  'money': '19.52',
+                  'dayUse': '0.02',
+                  'unit': 'kW·h',
+                  'circuitContent': '[{"回路0":"空调"}]',
+                  'feeType': 0,
+                  'unConnect': 'false',
+                  'openOrClose': true,
+                },
+              ],
+            }),
+          );
         }
-        request.response.write(
-          jsonEncode({
-            'success': '1',
-            'data': [
-              {
-                'meterID': '7953',
-                'roomID': '6428',
-                'roomNo': '1#南-1-101',
-                'meterType': '1',
-                'meterSN': '01002',
-                'money': '19.52',
-                'dayUse': '0.02',
-                'unit': 'kW·h',
-                'circuitContent': '[{"回路0":"空调"}]',
-                'feeType': 0,
-                'unConnect': 'false',
-                'openOrClose': true,
-              },
-            ],
-          }),
-        );
       } else if (path == '/ali_pay/wap_pay') {
         if (requests[path]?['meterId'] == 'missing') {
           request.response.write(

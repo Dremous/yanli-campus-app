@@ -11,6 +11,6 @@ void main() {
 
     expect(find.text('空调电费'), findsOneWidget);
     expect(find.text('演示模式暂不连接电费系统'), findsOneWidget);
-    expect(find.textContaining('校园服务'), findsOneWidget);
+    expect(find.textContaining('“电费”标签'), findsOneWidget);
   });
 }
