@@ -178,8 +178,9 @@ void main() {
       ),
       throwsA(isA<ElectricityException>()),
     );
+    final expiredApi = client();
     expect(
-      () => api.loadMeters('expired'),
+      () => expiredApi.loadMeters('expired'),
       throwsA(
         isA<ElectricityException>()
             .having((error) => error.code, 'errorCode', '10017')
@@ -187,6 +188,7 @@ void main() {
             .having((error) => error.sessionInvalid, 'sessionInvalid', isTrue),
       ),
     );
+    expiredApi.close();
     api.close();
   });
 }
