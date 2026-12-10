@@ -59,6 +59,12 @@ class AppSession {
     return data;
   }
 
+  /// 学业规划里「毕业所需总学分」的教务口径；演示模式不伪造教务数据。
+  Future<GraduationRequirement?> loadGraduationRequirement() async {
+    if (demo) return null;
+    return jwxt.loadGraduationRequirement(client!);
+  }
+
   Future<CalendarData> loadCalendar({
     String? semesterLabel,
     String? termStart,

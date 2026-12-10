@@ -800,8 +800,36 @@ List<_CalendarHoliday> _holidaysFor(int year, int term) {
   }
   return const [];
 }
+
 const gradePagePath =
     '/jwglxt/cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005&layout=default';
+
+const academicStatusPath =
+    '/jwglxt/xsxy/xsxyqk_cxXsxyqkIndex.html?gnmkdm=N105515&layout=default';
+
+/// 从「学生学业情况查询」读取培养方案的毕业学分要求。
+///
+/// 页面是约 300 KB 的 HTML，培养方案树以脚本模板形式内嵌，
+/// 解析逻辑见 [parseGraduationRequirement]。
+Future<GraduationRequirement> loadGraduationRequirement(
+  JwxtClient client,
+) async {
+  final page = await client.get(
+    academicStatusPath,
+    referer: client.absolute('/jwglxt/xtgl/index_initMenu.html').toString(),
+  );
+  final text = page.text;
+  if (page.statusCode != 200 ||
+      page.uri.path.contains('login_slogin') ||
+      text.contains('用户登录')) {
+    throw JwxtException('PLAN_PAGE', '学业情况页面无法访问，登录可能已失效，请退出后重新登录');
+  }
+  final requirement = parseGraduationRequirement(text);
+  if (requirement == null) {
+    throw JwxtException('PLAN_PARSE', '未能从教务学业情况页读取到培养方案总学分');
+  }
+  return requirement;
+}
 
 /// 加载学生全部成绩。
 ///

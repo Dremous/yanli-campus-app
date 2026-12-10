@@ -1087,3 +1087,98 @@ GradeData? parseGradesJson(String body) {
         : '',
   );
 }
+
+/// 解析「学生学业情况查询」首页培养方案树里的毕业学分要求。
+///
+/// 正方 V-9.0 会把培养方案树写进页面内嵌脚本，节点形如
+/// `<li … fxfyqjd_id='父ID'>…<p class='title1' … yqzdxf='要求最低学分' yxxf='已获学分'>`，
+/// 不一定是可直接查询的 DOM，因此这里在整段 HTML（含脚本文本）里匹配。
+/// 根节点（`fxfyqjd_id` 为空）的 `yqzdxf` 即毕业所需总学分。
+GraduationRequirement? parseGraduationRequirement(String body) {
+  if (body.isEmpty) return null;
+  final nodes = <String, _RequirementNode>{};
+  final liPattern = RegExp(r'<li\b([^>]*)>', caseSensitive: false);
+  for (final match in liPattern.allMatches(body)) {
+    final attrs = _tagAttributes(match.group(1) ?? '');
+    final parent = attrs['fxfyqjd_id'];
+    if (parent == null) continue;
+    final id = attrs['id'] ?? '${match.start}';
+    if (nodes.containsKey(id)) continue;
+
+    final end = match.end + 1200 < body.length ? match.end + 1200 : body.length;
+    var window = body.substring(match.end, end);
+    final nextLi = window.toLowerCase().indexOf('<li');
+    if (nextLi >= 0) window = window.substring(0, nextLi);
+
+    for (final pMatch in RegExp(
+      r'<p\b([^>]*)>',
+      caseSensitive: false,
+    ).allMatches(window)) {
+      final pAttrs = _tagAttributes(pMatch.group(1) ?? '');
+      if (!pAttrs.containsKey('yqzdxf')) continue;
+      final required = _creditValue(pAttrs['yqzdxf']);
+      if (required == null || required <= 0) break;
+      nodes[id] = _RequirementNode(
+        parent: parent,
+        required: required,
+        earned: _creditValue(pAttrs['yxxf']) ?? 0,
+      );
+      break;
+    }
+  }
+  if (nodes.isEmpty) return null;
+
+  double? rootTotal;
+  var rootEarned = 0.0;
+  for (final node in nodes.values) {
+    if (node.parent.trim().isNotEmpty) continue;
+    if (rootTotal == null || node.required > rootTotal) {
+      rootTotal = node.required;
+      rootEarned = node.earned;
+    }
+  }
+  var total = rootTotal;
+  if (total == null) {
+    for (final node in nodes.values) {
+      if (total == null || node.required > total) total = node.required;
+    }
+  }
+  if (total == null || total <= 0) return null;
+
+  return GraduationRequirement(
+    totalCredits: total,
+    earnedCredits: rootEarned,
+    fetchedAt: DateTime.now(),
+  );
+}
+
+class _RequirementNode {
+  const _RequirementNode({
+    required this.parent,
+    required this.required,
+    required this.earned,
+  });
+
+  final String parent;
+  final double required;
+  final double earned;
+}
+
+double? _creditValue(String? raw) {
+  if (raw == null) return null;
+  final text = raw.replaceAll('&nbsp;', '').trim();
+  if (text.isEmpty) return null;
+  return double.tryParse(text);
+}
+
+Map<String, String> _tagAttributes(String source) {
+  final result = <String, String>{};
+  final pattern = RegExp(
+    r'''([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')''',
+  );
+  for (final match in pattern.allMatches(source)) {
+    result[match.group(1)!.toLowerCase()] =
+        match.group(2) ?? match.group(3) ?? '';
+  }
+  return result;
+}

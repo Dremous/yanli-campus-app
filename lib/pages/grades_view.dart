@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/study_plan_store.dart';
+import '../jwxt/errors.dart';
 import '../models/models.dart';
 
 class GradesView extends StatefulWidget {
@@ -10,12 +11,16 @@ class GradesView extends StatefulWidget {
     required this.loading,
     required this.error,
     required this.onRefresh,
+    this.loadRequirement,
   });
 
   final GradeData? data;
   final bool loading;
   final String? error;
   final Future<void> Function() onRefresh;
+
+  /// 从教务「学生学业情况」读取毕业总学分；为空或演示模式时保留手动值。
+  final Future<GraduationRequirement?> Function()? loadRequirement;
 
   @override
   State<GradesView> createState() => _GradesViewState();
@@ -124,7 +129,10 @@ class _GradesViewState extends State<GradesView> {
                       const SizedBox(height: 16),
                       _OverviewCard(data: data),
                       const SizedBox(height: 18),
-                      _StudyPlanCard(data: data),
+                      _StudyPlanCard(
+                        data: data,
+                        loadRequirement: widget.loadRequirement,
+                      ),
                       const SizedBox(height: 18),
                       _TermFilter(
                         terms: data.terms,
@@ -316,9 +324,10 @@ class _MetricDivider extends StatelessWidget {
 enum _PlanMetric { gpa, score }
 
 class _StudyPlanCard extends StatefulWidget {
-  const _StudyPlanCard({required this.data});
+  const _StudyPlanCard({required this.data, this.loadRequirement});
 
   final GradeData data;
+  final Future<GraduationRequirement?> Function()? loadRequirement;
 
   @override
   State<_StudyPlanCard> createState() => _StudyPlanCardState();
@@ -328,6 +337,11 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
   double _targetCredits = StudyPlanSettings.defaults.targetCredits;
   double _targetGpa = StudyPlanSettings.defaults.targetGpa;
   double _targetScore = StudyPlanSettings.defaults.targetScore;
+  double? _schoolCredits;
+  DateTime? _schoolCreditsAt;
+  bool _creditsManual = false;
+  bool _loadingCredits = false;
+  String? _creditsError;
   _PlanMetric _metric = _PlanMetric.gpa;
   bool _targetValid = true;
   final _targetController = TextEditingController();
@@ -346,10 +360,64 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
       _targetCredits = settings.targetCredits;
       _targetGpa = settings.targetGpa;
       _targetScore = settings.targetScore;
+      _schoolCredits = settings.schoolCredits;
+      _schoolCreditsAt = settings.schoolCreditsAt;
+      _creditsManual = settings.creditsManual;
     });
     _targetController.text = _formatTarget(
       _metric == _PlanMetric.gpa ? _targetGpa : _targetScore,
     );
+    await _syncCreditsIfNeeded();
+  }
+
+  /// 本地缓存超过一周或从未读取过时，自动从教务同步一次。
+  Future<void> _syncCreditsIfNeeded() async {
+    if (widget.loadRequirement == null || widget.data.demo) return;
+    final at = _schoolCreditsAt;
+    final stale =
+        _schoolCredits == null ||
+        at == null ||
+        DateTime.now().difference(at) > const Duration(days: 7);
+    if (!stale) return;
+    await _refreshCredits(silent: true);
+  }
+
+  Future<void> _refreshCredits({bool silent = false}) async {
+    final loader = widget.loadRequirement;
+    if (loader == null || _loadingCredits) return;
+    setState(() {
+      _loadingCredits = true;
+      _creditsError = null;
+    });
+    try {
+      final requirement = await loader();
+      if (!mounted) return;
+      if (requirement == null || !requirement.valid) {
+        setState(() {
+          _loadingCredits = false;
+          if (!silent) _creditsError = '教务未返回有效的培养方案总学分';
+        });
+        return;
+      }
+      await StudyPlanStore.saveSchoolCredits(requirement.totalCredits);
+      final apply = !_creditsManual;
+      if (apply) {
+        await StudyPlanStore.saveTargetCredits(requirement.totalCredits);
+      }
+      if (!mounted) return;
+      setState(() {
+        _schoolCredits = requirement.totalCredits;
+        _schoolCreditsAt = requirement.fetchedAt;
+        _loadingCredits = false;
+        if (apply) _targetCredits = requirement.totalCredits;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingCredits = false;
+        _creditsError = error is JwxtException ? error.message : '$error';
+      });
+    }
   }
 
   @override
@@ -400,18 +468,35 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
 
   Future<void> _editTargetCredits() async {
     final controller = TextEditingController(text: _number(_targetCredits, 1));
+    final school = _schoolCredits;
     final result = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('设置目标总学分'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: '毕业所需总学分',
-            helperText: '请按本专业培养方案填写，例如 160',
-          ),
+        title: const Text('设置毕业所需总学分'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: '毕业所需总学分',
+                helperText: '默认取教务「学生学业情况」培养方案，可手动覆盖',
+              ),
+            ),
+            if (school != null) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pop(ctx, school),
+                icon: const Icon(Icons.sync, size: 16),
+                label: Text('使用教务值 ${_number(school, 1)}'),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(
@@ -431,8 +516,13 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
     );
     controller.dispose();
     if (result == null || !mounted) return;
-    setState(() => _targetCredits = result);
+    final useSchool = school != null && (result - school).abs() < 0.0001;
+    setState(() {
+      _targetCredits = result;
+      _creditsManual = !useSchool;
+    });
     await StudyPlanStore.saveTargetCredits(result);
+    await StudyPlanStore.saveCreditsManual(!useSchool);
   }
 
   GradeProjection _projection() {
@@ -464,6 +554,13 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
     final failedDegree = data.failedDegreeCourseCount;
     final projection = _projection();
     final metricLabel = _metric == _PlanMetric.gpa ? '绩点' : '均分';
+    final creditSource = _creditsManual
+        ? '手动设置'
+        : (_schoolCredits != null ? '教务培养方案' : '本机估算');
+    final updatedAt = _schoolCreditsAt;
+    final updatedLabel = updatedAt == null
+        ? ''
+        : ' · ${updatedAt.month}-${updatedAt.day} 更新';
 
     return Card(
       child: Padding(
@@ -494,7 +591,7 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
                     borderRadius: BorderRadius.circular(99),
                   ),
                   child: Text(
-                    '本机估算',
+                    creditSource,
                     style: TextStyle(
                       fontSize: 10,
                       color: scheme.primary,
@@ -502,20 +599,58 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
                     ),
                   ),
                 ),
+                if (widget.loadRequirement != null && !widget.data.demo)
+                  IconButton(
+                    tooltip: '从教务同步毕业总学分',
+                    onPressed: _loadingCredits ? null : () => _refreshCredits(),
+                    icon: _loadingCredits
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.sync, size: 18),
+                  ),
                 IconButton(
-                  tooltip: '修改目标总学分',
+                  tooltip: '修改毕业所需总学分',
                   onPressed: _editTargetCredits,
                   icon: const Icon(Icons.edit_outlined, size: 18),
                 ),
               ],
             ),
             Text(
-              '目标总学分 ${_number(_targetCredits, 1)} · 按最佳成绩去重',
+              '毕业所需 ${_number(_targetCredits, 1)} 学分 · $creditSource$updatedLabel',
               style: TextStyle(
                 fontSize: 11.5,
                 color: scheme.onSurface.withValues(alpha: 0.5),
               ),
             ),
+            if (_creditsError != null) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    size: 13,
+                    color: scheme.error.withValues(alpha: 0.8),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      '教务总学分读取失败：$_creditsError，当前使用$creditSource',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: scheme.error.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _loadingCredits ? null : () => _refreshCredits(),
+                    child: const Text('重试'),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 14),
             Row(
               children: [

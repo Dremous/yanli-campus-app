@@ -102,8 +102,7 @@ class Semester {
   int get chronologicalIndex =>
       academicYearStart * 2 + (termNumber == 2 ? 1 : 0);
 
-  bool isAfter(Semester other) =>
-      chronologicalIndex > other.chronologicalIndex;
+  bool isAfter(Semester other) => chronologicalIndex > other.chronologicalIndex;
 }
 
 /// 按当前日期推算应当处于的学期，用于过滤“未来学期”。
@@ -605,4 +604,23 @@ class GradeProjection {
       maxValue: maxValue,
     );
   }
+}
+
+/// 教务「学生学业情况查询」里培养方案给出的毕业学分要求。
+class GraduationRequirement {
+  const GraduationRequirement({
+    required this.totalCredits,
+    required this.earnedCredits,
+    required this.fetchedAt,
+  });
+
+  /// 培养方案根节点的要求最低学分，即毕业所需总学分。
+  final double totalCredits;
+
+  /// 培养方案根节点的已获学分（教务口径，仅供对照）。
+  final double earnedCredits;
+
+  final DateTime fetchedAt;
+
+  bool get valid => totalCredits > 0 && totalCredits <= 400;
 }

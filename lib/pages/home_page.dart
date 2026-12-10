@@ -220,6 +220,13 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  /// 学业规划里的毕业总学分：直接读教务「学生学业情况」的培养方案。
+  Future<GraduationRequirement?> _loadGraduationRequirement() async {
+    if (widget.session.demo) return null;
+    await widget.session.ensureLoggedIn();
+    return widget.session.loadGraduationRequirement();
+  }
+
   void _selectTab(int index) {
     setState(() {
       _tab = index;
@@ -415,6 +422,7 @@ class _HomePageState extends State<HomePage> {
           loading: _loadingGrades,
           error: _gradeError,
           onRefresh: _loadGrades,
+          loadRequirement: _loadGraduationRequirement,
         ),
         if (_electricityStarted)
           ElectricityPage(demo: widget.session.demo, embedded: true)
