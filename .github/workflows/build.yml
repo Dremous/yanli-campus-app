@@ -163,11 +163,13 @@ jobs:
           export VERSION="$version"
           export TAG="$tag"
           export REPOSITORY="$GITHUB_REPOSITORY"
-          # jsDelivr 对分支总大小限制 50 MB，CDN 上只保留 Android APK 与校验文件；
-          # 桌面端资产仍随 Release 发布，安装包走 GitHub 下载链接。
-          # 客户端优先用 cdn_url 下载 APK，桌面端没有 cdn_url 时回退 browser_download_url。
+          # jsDelivr 对分支总大小限制 50 MB。macOS 包约 20 MB，加上其余产物会超限，
+          # 因此 CDN 只放 Android、iOS、Windows 与校验文件；macOS 走 GitHub Release 链接。
+          # 客户端优先用 cdn_url 下载，没有 cdn_url 时回退 browser_download_url。
           mkdir -p cdn
           cp "release/yanli-campus-${version}-android.apk" cdn/
+          cp "release/yanli-campus-${version}-ios-unsigned.zip" cdn/
+          cp "release/yanli-campus-${version}-windows-x64.zip" cdn/
           cp release/SHA256SUMS.txt cdn/
           python3 - <<'PY'
           import json, os
