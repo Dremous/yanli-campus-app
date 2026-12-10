@@ -415,7 +415,9 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
       if (!mounted) return;
       setState(() {
         _loadingCredits = false;
-        _creditsError = error is JwxtException ? error.message : '$error';
+        if (!silent) {
+          _creditsError = error is JwxtException ? error.message : '$error';
+        }
       });
     }
   }
@@ -557,8 +559,11 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
     final creditSource = _creditsManual
         ? '手动设置'
         : (_schoolCredits != null ? '教务培养方案' : '本机估算');
+    final creditLabel = _creditsManual
+        ? '手动值'
+        : (_schoolCredits != null ? '教务值' : '本地值');
     final updatedAt = _schoolCreditsAt;
-    final updatedLabel = updatedAt == null
+    final updatedLabel = _creditsManual || updatedAt == null
         ? ''
         : ' · ${updatedAt.month}-${updatedAt.day} 更新';
 
@@ -637,7 +642,7 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
                   const SizedBox(width: 5),
                   Expanded(
                     child: Text(
-                      '教务总学分读取失败：$_creditsError，当前使用$creditSource',
+                      '教务总学分读取失败：$_creditsError，当前使用$creditLabel',
                       style: TextStyle(
                         fontSize: 11,
                         color: scheme.error.withValues(alpha: 0.85),
