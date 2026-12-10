@@ -622,5 +622,6 @@ class GraduationRequirement {
 
   final DateTime fetchedAt;
 
-  bool get valid => totalCredits > 0 && totalCredits <= 400;
+  /// 本科培养方案一般不少于 100 学分；低于 60 多半只解析到单个课程类别。
+  bool get valid => totalCredits >= 60 && totalCredits <= 400;
 }
