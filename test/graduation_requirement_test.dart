@@ -25,7 +25,22 @@ jQuery(function(\$){
     expect(requirement.valid, isTrue);
   });
 
-  test('学业情况：没有根节点时退化为最大要求学分', () {
+  test('学业情况：结构根没有学分时，直接子节点求和', () {
+    const html = '''
+<script>
+var a = "<li xfyqjd_id='ROOT' class='first start' fxfyqjd_id='' ><div class='hitarea'></div><div class='title' data-content='主修'><p class='title1'>主修</p></div></li>";
+var b = "<li id='liA' class='' fxfyqjd_id='ROOT' ><p class='title1' id='pA' yxxf='70.0' yqzdxf='120.0'>必修课合计</p></li>";
+var c = "<li id='liB' class='' fxfyqjd_id='ROOT' ><p class='title1' id='pB' yxxf='10.0' yqzdxf='45.0'>选修课合计</p></li>";
+</script>
+''';
+
+    final requirement = parseGraduationRequirement(html);
+
+    expect(requirement, isNotNull);
+    expect(requirement!.totalCredits, 165.0);
+  });
+
+  test('学业情况：父节点缺失时按子节点求和，避免只取到单个类别', () {
     const html = '''
 <script>
 var a = "<li id='liA' class='' fxfyqjd_id='P' ><p class='title1' id='pA' yxxf='1.0' yqzdxf='90.0'>A</p></li>";
@@ -36,7 +51,7 @@ var b = "<li id='liB' class='' fxfyqjd_id='P' ><p class='title1' id='pB' yxxf='1
     final requirement = parseGraduationRequirement(html);
 
     expect(requirement, isNotNull);
-    expect(requirement!.totalCredits, 120.0);
+    expect(requirement!.totalCredits, 210.0);
   });
 
   test('学业情况：登录页、空页面或没有培养方案时返回 null', () {

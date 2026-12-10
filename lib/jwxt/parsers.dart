@@ -1119,6 +1119,7 @@ GraduationRequirement? parseGraduationRequirement(String body) {
       final required = _creditValue(pAttrs['yqzdxf']);
       if (required == null || required <= 0) break;
       nodes[id] = _RequirementNode(
+        id: id,
         parent: parent,
         required: required,
         earned: _creditValue(pAttrs['yxxf']) ?? 0,
@@ -1128,22 +1129,42 @@ GraduationRequirement? parseGraduationRequirement(String body) {
   }
   if (nodes.isEmpty) return null;
 
-  double? rootTotal;
-  var rootEarned = 0.0;
+  final children = <String, List<_RequirementNode>>{};
   for (final node in nodes.values) {
-    if (node.parent.trim().isNotEmpty) continue;
-    if (rootTotal == null || node.required > rootTotal) {
-      rootTotal = node.required;
-      rootEarned = node.earned;
+    children.putIfAbsent(node.parent, () => []).add(node);
+  }
+  // 根节点可能是没有学分的结构节点（`<p class='title1'>主修</p>`），
+  // 它的 id 只在子节点的 fxfyqjd_id 里出现；这类父 ID 也按根处理。
+  final rootIds = <String>{
+    for (final node in nodes.values)
+      if (node.parent.trim().isEmpty) node.id,
+    for (final parent in children.keys)
+      if (parent.trim().isNotEmpty && !nodes.containsKey(parent)) parent,
+  };
+
+  double? total;
+  var rootEarned = 0.0;
+  for (final rootId in rootIds) {
+    final own = nodes[rootId];
+    final double candidate;
+    if (own != null && own.required > 0) {
+      candidate = own.required;
+    } else {
+      final kids = children[rootId];
+      if (kids == null || kids.isEmpty) continue;
+      candidate = kids.fold<double>(0, (sum, node) => sum + node.required);
+    }
+    if (total == null || candidate > total) {
+      total = candidate;
+      rootEarned = own?.earned ?? 0;
     }
   }
-  var total = rootTotal;
   if (total == null) {
     for (final node in nodes.values) {
       if (total == null || node.required > total) total = node.required;
     }
   }
-  if (total == null || total <= 0) return null;
+  if (total == null || total <= 0 || total > 400) return null;
 
   return GraduationRequirement(
     totalCredits: total,
@@ -1154,11 +1175,13 @@ GraduationRequirement? parseGraduationRequirement(String body) {
 
 class _RequirementNode {
   const _RequirementNode({
+    required this.id,
     required this.parent,
     required this.required,
     required this.earned,
   });
 
+  final String id;
   final String parent;
   final double required;
   final double earned;
