@@ -20,8 +20,7 @@
     {
       "name": "yanli-campus-1.6.0-ios-unsigned.zip",
       "size": 8511938,
-      "browser_download_url": "https://github.com/Dremous/yanli-campus-app/releases/download/v1.6.0/yanli-campus-1.6.0-ios-unsigned.zip",
-      "cdn_url": "https://cdn.jsdelivr.net/gh/Dremous/yanli-campus-app@cdn/yanli-campus-1.6.0-ios-unsigned.zip?v=1.6.0"
+      "browser_download_url": "https://github.com/Dremous/yanli-campus-app/releases/download/v1.6.0/yanli-campus-1.6.0-ios-unsigned.zip"
     },
     {
       "name": "yanli-campus-1.6.0-macos-unsigned.zip",
@@ -31,8 +30,7 @@
     {
       "name": "yanli-campus-1.6.0-windows-x64.zip",
       "size": 12920703,
-      "browser_download_url": "https://github.com/Dremous/yanli-campus-app/releases/download/v1.6.0/yanli-campus-1.6.0-windows-x64.zip",
-      "cdn_url": "https://cdn.jsdelivr.net/gh/Dremous/yanli-campus-app@cdn/yanli-campus-1.6.0-windows-x64.zip?v=1.6.0"
+      "browser_download_url": "https://github.com/Dremous/yanli-campus-app/releases/download/v1.6.0/yanli-campus-1.6.0-windows-x64.zip"
     }
   ]
 }
