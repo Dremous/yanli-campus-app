@@ -163,10 +163,14 @@ jobs:
           export VERSION="$version"
           export TAG="$tag"
           export REPOSITORY="$GITHUB_REPOSITORY"
+          # jsDelivr 对分支总大小限制 50 MB，CDN 上只保留 Android APK 与校验文件；
+          # 桌面端资产仍随 Release 发布，安装包走 GitHub 下载链接。
+          # 客户端优先用 cdn_url 下载 APK，桌面端没有 cdn_url 时回退 browser_download_url。
           mkdir -p cdn
-          cp release/* cdn/
+          cp "release/yanli-campus-${version}-android.apk" cdn/
+          cp release/SHA256SUMS.txt cdn/
           python3 - <<'PY'
-          import hashlib, json, os
+          import json, os
           from datetime import datetime, timezone
           from pathlib import Path
 
@@ -178,18 +182,19 @@ jobs:
           cdn_base = f'https://cdn.jsdelivr.net/gh/{repo}@cdn'
 
           assets = []
-          for path in sorted(Path('cdn').iterdir()):
-              if not path.is_file() or path.name == 'latest.json':
+          for path in sorted(Path('release').iterdir()):
+              if not path.is_file():
                   continue
               size = path.stat().st_size
-              digest = hashlib.sha256(path.read_bytes()).hexdigest()
               item = {
                   'name': path.name,
                   'size': size,
                   'browser_download_url': f'{download_base}/{path.name}',
               }
-              # jsDelivr 对 GitHub 单文件有 20 MB 限制；超限文件保留 GitHub 原链接。
-              if size <= 20_000_000:
+              # jsDelivr 对 GitHub 单文件有 20 MB 限制；且分支总量不能超过 50 MB，
+              # 因此只有实际复制到 cdn 分支的文件才提供 cdn_url。
+              cached = Path('cdn') / path.name
+              if size <= 20_000_000 and cached.is_file():
                   # 版本查询参数可绕过 jsDelivr 对同名文件的旧缓存/旧 403。
                   item['cdn_url'] = f'{cdn_base}/{path.name}?v={version}'
               assets.append(item)
