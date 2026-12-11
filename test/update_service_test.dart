@@ -30,13 +30,18 @@ void main() {
           'browser_download_url': 'https://example.com/windows.zip',
           'size': 200,
         },
+        {
+          'name': 'yanli-campus-1.3.4-linux-x64.zip',
+          'browser_download_url': 'https://example.com/linux.zip',
+          'size': 300,
+        },
       ],
     });
 
     test('读取版本、页面与产物', () {
       expect(release.version, '1.3.4');
       expect(release.htmlUrl, contains('/v1.3.4'));
-      expect(release.assets, hasLength(2));
+      expect(release.assets, hasLength(3));
       expect(release.assets.first.size, 100);
     });
 
@@ -48,6 +53,10 @@ void main() {
       expect(
         selectReleaseAsset(release, TargetPlatform.windows)?.name,
         'yanli-campus-1.3.4-windows-x64.zip',
+      );
+      expect(
+        selectReleaseAsset(release, TargetPlatform.linux)?.name,
+        'yanli-campus-1.3.4-linux-x64.zip',
       );
       expect(selectReleaseAsset(release, TargetPlatform.iOS), isNull);
     });

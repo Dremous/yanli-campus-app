@@ -187,6 +187,7 @@ ReleaseAsset? selectReleaseAsset(AppRelease release, TargetPlatform platform) {
     TargetPlatform.windows => const ['windows-x64.zip', 'windows.zip'],
     TargetPlatform.macOS => const ['macos-unsigned.zip', 'macos.zip'],
     TargetPlatform.iOS => const ['ios-unsigned.zip', 'ios.zip'],
+    TargetPlatform.linux => const ['linux-x64.zip', 'linux.zip'],
     _ => null,
   };
   if (suffixes == null) return null;

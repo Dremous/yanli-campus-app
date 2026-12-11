@@ -119,9 +119,38 @@ jobs:
           path: build/ios-app.zip
           if-no-files-found: error
 
+  linux:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev
+      - run: flutter pub get
+      - run: flutter build linux --release
+      - name: Package Linux bundle
+        run: |
+          cd build/linux/x64/release
+          zip -qr "$GITHUB_WORKSPACE/build/linux-x64.zip" bundle
+          unzip -l "$GITHUB_WORKSPACE/build/linux-x64.zip" | head -20
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: build/linux-x64.zip
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, android, windows, macos, ios]
+    needs: [test, android, windows, macos, ios, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -142,6 +171,7 @@ jobs:
           cp artifacts/android-apk/app-release.apk "release/yanli-campus-${version}-android.apk"
           cp artifacts/macos-app/macos-app.zip "release/yanli-campus-${version}-macos-unsigned.zip"
           cp artifacts/ios-unsigned-app/ios-app.zip "release/yanli-campus-${version}-ios-unsigned.zip"
+          cp artifacts/linux-release/linux-x64.zip "release/yanli-campus-${version}-linux-x64.zip"
           (
             cd artifacts/windows-release
             zip -qr "$GITHUB_WORKSPACE/release/yanli-campus-${version}-windows-x64.zip" .
@@ -164,7 +194,7 @@ jobs:
           export TAG="$tag"
           export REPOSITORY="$GITHUB_REPOSITORY"
           # jsDelivr 对分支总大小限制 50 MB。macOS 包约 20 MB，加上其余产物会超限，
-          # 因此 CDN 只放 Android、iOS、Windows 与校验文件；macOS 走 GitHub Release 链接。
+          # 因此 CDN 只放 Android、iOS、Windows 与校验文件；macOS、Linux 走 GitHub Release 链接。
           # 客户端优先用 cdn_url 下载，没有 cdn_url 时回退 browser_download_url。
           mkdir -p cdn
           cp "release/yanli-campus-${version}-android.apk" cdn/
@@ -234,13 +264,11 @@ jobs:
           body: |
             ## 烟理校园 ${{ steps.assets.outputs.version }}
 
-            四端单代码库版本：课表 / 校历 / 成绩 / 电费 / 我的。
+            五端单代码库版本：课表 / 校历 / 成绩 / 电费 / 我的。
 
-            - 学业规划“毕业所需总学分”改为从教务“学生学业情况”页的培养方案读取，不再默认手填 160；
-            - 优先取培养方案根节点的要求最低学分；根节点只是结构节点时，按直接子节点的要求学分求和；
-            - 本地缓存 7 天，成绩页可手动同步；支持手动覆盖，并在教务不可达时保留上次值或手动值；
-            - 解析结果低于 60 学分或读取失败时不采用，避免把单个课程类别误当成毕业总学分；
-            - 保留 1.5.0 的空调电费、课表、校历、成绩、加密缓存和应用内更新等既有能力。
+            - 新增 Linux x64 桌面端构建，使用 GTK3，解压后运行 `bundle/yanli_campus`，便于在 Linux 上测试既有功能；
+            - 应用内更新支持匹配 `linux-x64.zip`；Linux 包不进入 jsDelivr CDN，改走 GitHub Release 下载；
+            - 保留学业规划总学分、空调电费、课表、校历、成绩、加密缓存和应用内更新等既有能力。
 
             - 版本：`${{ steps.assets.outputs.version }}`
             - 构建方式：GitHub Actions `Build Desktop & Mobile`
@@ -255,6 +283,7 @@ jobs:
             | Windows | `yanli-campus-${{ steps.assets.outputs.version }}-windows-x64.zip` | 解压后运行 `YanliCampus.exe` |
             | macOS | `yanli-campus-${{ steps.assets.outputs.version }}-macos-unsigned.zip` | 未签名，需自行签名后安装 |
             | iOS | `yanli-campus-${{ steps.assets.outputs.version }}-ios-unsigned.zip` | 未签名，需自行签名后安装 |
+            | Linux x64 | `yanli-campus-${{ steps.assets.outputs.version }}-linux-x64.zip` | 解压后运行 `bundle/yanli_campus`，需 GTK3 与 libsecret |
 
             校验文件：`SHA256SUMS.txt`
           files: release/*

@@ -1,6 +1,6 @@
 # 烟理校园
 
-烟台理工学院（`jwxt.yitsd.edu.cn`，正方 V-9.0）校园信息客户端。当前提供课表、校历、成绩、空调电费与个人信息；一套 Flutter 代码覆盖 **Windows / Android / iOS / macOS**。
+烟台理工学院（`jwxt.yitsd.edu.cn`，正方 V-9.0）校园信息客户端。当前提供课表、校历、成绩、空调电费与个人信息；一套 Flutter 代码覆盖 **Windows / Android / iOS / macOS / Linux**。
 
 > 非官方学生工具，仅用于查询本人数据。
 
@@ -80,7 +80,7 @@ adb install -r dist/烟理校园-1.6.0-安卓.apk
 
 该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
 
-四端安装包可直接从 [v1.6.0 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.6.0) 下载，附 `SHA256SUMS.txt`。
+1.6.0 的四端安装包可直接从 [v1.6.0 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.6.0) 下载，附 `SHA256SUMS.txt`；Linux 包从 Actions 的 `linux-release` 产物下载。
 
 ## 本地运行
 
@@ -88,21 +88,21 @@ adb install -r dist/烟理校园-1.6.0-安卓.apk
 
 ```bash
 flutter pub get
-flutter run -d windows     # 或 macos / 安卓设备 / iOS 模拟器
+flutter run -d windows     # 或 macos / linux / 安卓设备 / iOS 模拟器
 ```
 
 没有账号时，在登录页点「没有账号？先看看演示」，直接加载内置的 10 门课、20 周校历与 12 条演示成绩。
 
 ## 测试与构建
 
-测试和四端构建统一在 GitHub Actions 的 `Build Desktop & Mobile` 工作流执行，本机日常不再跑测试和构建：
+测试和五端构建统一在 GitHub Actions 的 `Build Desktop & Mobile` 工作流执行，本机日常不再跑测试和构建：
 
-1. `test` job 运行 `flutter analyze` 和 `flutter test`，共 58 项；
-2. 测试全部通过后才进入 Android / Windows / macOS / iOS 四端构建；
+1. `test` job 运行 `flutter analyze` 和 `flutter test`，共 62 项；
+2. 测试全部通过后才进入 Android / Windows / macOS / iOS / Linux 五端构建；
 3. 测试日志作为 `flutter-test-results` 产物上传，构建产物从 Actions 下载；
-4. 推送 `v*` 标签后，`release` job 自动汇总四端产物并发布 GitHub Release。
+4. 推送 `v*` 标签后，`release` job 自动汇总五端产物并发布 GitHub Release。
 
-58 项覆盖：课表表头/rowspan/合并列、V-9.0 JSON 课表、单双周、学期下拉与按日期过滤、校历表格与图片、404 维护页防护、开学日期推断、成绩 JSON/缺考/重修/定性成绩/最佳成绩统计、成绩页筛选、学分进度与目标绩点反推、RSA 密文长度、周次计算、登录页冒烟、会话 Cookie 与本地缓存往返、明文迁移与加密缓存防篡改、个人信息页学籍/学业概览、版本比较与 Release 解析、更新弹窗下载跳转、设置页更新入口、电费模型/接口协议/页面与宽窄屏布局。
+62 项覆盖：课表表头/rowspan/合并列、V-9.0 JSON 课表、单双周、学期下拉与按日期过滤、校历表格与图片、404 维护页防护、开学日期推断、成绩 JSON/缺考/重修/定性成绩/最佳成绩统计、成绩页筛选、学分进度与目标绩点反推、RSA 密文长度、周次计算、登录页冒烟、会话 Cookie 与本地缓存往返、明文迁移与加密缓存防篡改、个人信息页学籍/学业概览、版本比较与 Release 解析、更新弹窗下载跳转、设置页更新入口、电费模型/接口协议/页面与宽窄屏布局。
 
 另有一份本地模拟教务系统联调脚本（仅用于调试接口，不作为发版测试）：
 
@@ -113,7 +113,7 @@ dart run tool/integration_check.dart http://127.0.0.1:3200
 
 会验证：错误密码拒绝、Cookie 会话、302 跳转、RSA 解密、课表 5 门课、校历 20 周。
 
-## 打包四端
+## 打包五端
 
 完整步骤、签名和常见报错见 [`docs/07-四端打包与发布.md`](docs/07-四端打包与发布.md)。
 
@@ -122,9 +122,10 @@ flutter build windows --release
 flutter build apk --release
 flutter build ipa --release          # macOS 上，需 Xcode 签名
 flutter build macos --release
+flutter build linux --release        # Ubuntu 需 clang cmake ninja-build libgtk-3-dev libsecret-1-dev
 ```
 
-仓库自带 `.github/workflows/build.yml`。推送 `v*` 标签后，Actions 会编译四端并自动创建同名 GitHub Release；手动触发只产出四端构建产物，不发布 Release。
+仓库自带 `.github/workflows/build.yml`。推送 `v*` 标签后，Actions 会编译五端并自动创建同名 GitHub Release；手动触发只产出五端构建产物，不发布 Release。Linux 包为 `bundle/` 目录压缩的 `linux-x64.zip`，解压后运行 `bundle/yanli_campus`。
 
 ## 安全与限制
 
