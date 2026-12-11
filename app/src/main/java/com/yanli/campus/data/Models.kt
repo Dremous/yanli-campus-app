@@ -129,6 +129,7 @@ data class CalendarData(
     val remoteUrl: String = "",
     val termStartDate: String = "",
     val warning: String = "",
+    val officialUrl: String = "",
 )
 
 @Serializable

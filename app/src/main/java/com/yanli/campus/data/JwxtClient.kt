@@ -14,6 +14,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import java.math.BigInteger
@@ -27,6 +28,17 @@ import javax.crypto.Cipher
 import kotlin.math.abs
 
 const val JWXT_BASE = "https://jwxt.yitsd.edu.cn"
+private const val OFFICIAL_CALENDAR_INDEX = "https://jiaowu.yitsd.edu.cn/zlxz/xl.htm"
+private val CALENDAR_CANDIDATES = listOf(
+    "/jwglxt/xlcx/xlcx_cxXl.html?gnmkdm=N2151&layout=default",
+    "/jwglxt/xtgl/xl_cxXl.html?gnmkdm=N2151&layout=default",
+    "/jwglxt/xl/xl_cxXl.html?gnmkdm=N2151&layout=default",
+    "/jwglxt/xlxq/xlxq_cxXlxq.html?gnmkdm=N2151&layout=default",
+    "/jwglxt/jxgl/xl_cxXl.html?gnmkdm=N2151&layout=default",
+)
+private val MENU_CLICK = Regex("clickMenu" + "\\s*\\(\\s*'([^']*)'\\s*,\\s*'([^']*)'\\s*,\\s*'([^']*)'")
+private val MENU_LINK = Regex("<a[^>]+href=\"([^\"]+)\"[^>]*>([^<]{0,30})</a>")
+private val FILE_EXT = Regex("\\.(pdf|xlsx?|docx?)$", RegexOption.IGNORE_CASE)
 private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
 
 class JwxtException(val code: String, message: String) : Exception(message)
@@ -243,24 +255,126 @@ class JwxtClient(private val store: Store) {
         )
     }
 
-    suspend fun loadCalendar(semester: Semester? = null): CalendarData = withContext(Dispatchers.IO) {
+suspend fun loadCalendar(semester: Semester? = null): CalendarData = withContext(Dispatchers.IO) {
         val target = semester ?: currentAcademicSemester()
-        val candidates = listOf(
-            "/jwglxt/xlcx/xlcx_cxXl.html?gnmkdm=N2151&layout=default",
-            "/jwglxt/xtgl/xl_cxXl.html?gnmkdm=N2151&layout=default",
-            "/jwglxt/xl/xl_cxXl.html?gnmkdm=N2151&layout=default",
-            "/jwglxt/xlxq/xlxq_cxXlxq.html?gnmkdm=N2151&layout=default",
-            "/jwglxt/jxgl/xl_cxXl.html?gnmkdm=N2151&layout=default",
-        )
+        val (discovered, menuLoaded) = discoverCalendarPaths()
+        val candidates = if (menuLoaded && discovered.isEmpty()) emptyList() else discovered + CALENDAR_CANDIDATES
         for (path in candidates) {
-            val parsed = runCatching { fetchCalendarPage(path) }.getOrNull()
-            if (parsed != null) {
-                val start = detectTermStart(parsed)
-                return@withContext if (start.isNotBlank()) parsed.copy(termStartDate = start) else parsed
+            val parsed = runCatching { fetchCalendarPage(path) }.getOrNull() ?: continue
+            val start = detectTermStart(parsed)
+            return@withContext if (start.isNotBlank()) parsed.copy(termStartDate = start) else parsed
+        }
+        officialCalendar(target) ?: buildTermCalendar(target)
+    }
+
+    /** 从教务菜单接口里找“校历”入口，避免盲猜路径必然 404。 */
+    private fun discoverCalendarPaths(): Pair<List<String>, Boolean> {
+        val urls = mutableListOf<String>()
+        var menuLoaded = false
+        runCatching {
+            val text = request(
+                "/jwglxt/xtgl/index_cxMenuList.html",
+                "POST",
+                referer = absolute("/jwglxt/xtgl/index_initMenu.html"),
+                headers = mapOf(
+                    "X-Requested-With" to "XMLHttpRequest",
+                    "Accept" to "application/json, text/javascript, */*; q=0.01",
+                ),
+            ).use { it.textSafe() }.trim()
+            if (text.startsWith("{") || text.startsWith("[")) {
+                walkMenu(runCatching { JSONTokener(text).nextValue() }.getOrNull(), urls)
+                menuLoaded = true
             }
         }
-        buildTermCalendar(target)
+        if (!menuLoaded) {
+            runCatching {
+                val html = request(
+                    "/jwglxt/xtgl/index_initMenu.html",
+                    referer = absolute("/jwglxt/xtgl/index.html"),
+                    headers = mapOf(
+                        "X-Requested-With" to "XMLHttpRequest",
+                        "Accept" to "application/json, text/javascript, */*; q=0.01",
+                    ),
+                ).use { it.textSafe() }
+                MENU_CLICK.findAll(html).forEach { m ->
+                    if (Regex("校历|教学日历").containsMatchIn(m.groupValues[3])) urls += m.groupValues[2]
+                }
+                MENU_LINK.findAll(html).forEach { m ->
+                    if (Regex("校历|教学日历").containsMatchIn(m.groupValues[2])) urls += m.groupValues[1]
+                }
+            }
+        }
+        return urls.mapNotNull { toCalendarPath(it) }.distinct() to menuLoaded
     }
+
+    private fun walkMenu(node: Any?, out: MutableList<String>) {
+        when (node) {
+            is JSONArray -> for (i in 0 until node.length()) walkMenu(node.opt(i), out)
+            is JSONObject -> {
+                val label = listOf("name", "mc", "menuName", "title", "text", "menuname")
+                    .firstNotNullOfOrNull { key -> node.optString(key, "").trim().takeIf { it.isNotBlank() && it != "null" } }
+                val url = listOf("url", "menuUrl", "href", "link", "menu_url")
+                    .firstNotNullOfOrNull { key -> node.optString(key, "").trim().takeIf { it.isNotBlank() && it != "null" } }
+                if (label != null && url != null && Regex("校历|教学日历").containsMatchIn(label)) out += url
+                node.keys().forEach { key -> walkMenu(node.opt(key), out) }
+            }
+        }
+    }
+
+    private fun toCalendarPath(raw: String): String? {
+        val value = raw.trim()
+        if (value.isBlank()) return null
+        val path = if (value.startsWith("http")) {
+            runCatching { java.net.URI(value).rawPath }.getOrNull().orEmpty()
+        } else value.substringBefore('?')
+        if (!path.startsWith("/jwglxt/")) return null
+        val query = value.substringAfter('?', "")
+        val params = query.split('&').filter { it.contains('=') }
+            .associate { it.substringBefore('=') to it.substringAfter('=') }.toMutableMap()
+        params.putIfAbsent("gnmkdm", "N2151")
+        params.putIfAbsent("layout", "default")
+        return path + "?" + params.entries.joinToString("&") { "${it.key}=${it.value}" }
+    }
+
+    /** 学生账号没有校历菜单时，改用教务处公开发布的学年校历（PDF）。 */
+    private fun officialCalendar(target: Semester): CalendarData? = runCatching {
+        val year = target.value.substringBefore('|').toIntOrNull() ?: return@runCatching null
+        val academic = "$year-${year + 1}"
+        val client = OkHttpClient.Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+        fun fetch(url: String): String? = runCatching {
+            client.newCall(
+                Request.Builder().url(url).header("User-Agent", UA)
+                    .header("Accept", "text/html,application/xhtml+xml,*/*").build(),
+            ).execute().use { res -> if (res.isSuccessful) res.body?.string().orEmpty() else null }
+        }.getOrNull()
+
+        val indexHtml = fetch(OFFICIAL_CALENDAR_INDEX) ?: return@runCatching null
+        val indexDoc = Jsoup.parse(indexHtml, OFFICIAL_CALENDAR_INDEX)
+        val yearLinks = indexDoc.select("a[href]").filter { it.text().contains("校历") }
+        val chosen = yearLinks.firstOrNull { it.text().contains(academic) }
+            ?: yearLinks.firstOrNull { it.text().contains("$year") }
+        val detailUrl = chosen?.attr("href")?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { java.net.URI(OFFICIAL_CALENDAR_INDEX).resolve(it).toString() }.getOrNull() }
+        var fileUrl = ""
+        if (detailUrl != null) {
+            val detail = fetch(detailUrl)
+            if (detail != null) {
+                val doc = Jsoup.parse(detail, detailUrl)
+                val filePath = doc.select("a[href]").firstOrNull { a ->
+                    val href = a.attr("href")
+                    href.contains("download.jsp") || FILE_EXT.containsMatchIn(href)
+                }?.attr("href").orEmpty()
+                fileUrl = runCatching { java.net.URI(detailUrl).resolve(filePath).toString() }.getOrNull().orEmpty()
+            }
+        }
+        client.dispatcher.executorService.shutdown()
+        client.connectionPool.evictAll()
+        buildTermCalendar(target, officialUrl = fileUrl.ifBlank { detailUrl.orEmpty() })
+    }.getOrNull()
 
     private fun fetchCalendarPage(path: String): CalendarData? {
         val response = request(
@@ -523,7 +637,7 @@ class JwxtClient(private val store: Store) {
         )
     }
 
-    private fun buildTermCalendar(semester: Semester): CalendarData {
+    private fun buildTermCalendar(semester: Semester, officialUrl: String = ""): CalendarData {
         val startText = store.termStart.ifBlank { knownTermStart(semester.value) }
         val start = parseDate(startText) ?: LocalDate.now().with(java.time.DayOfWeek.MONDAY)
         val fmt = DateTimeFormatter.ofPattern("MM/dd")
@@ -534,7 +648,9 @@ class JwxtClient(private val store: Store) {
         }
         return CalendarData(
             kind = "table", title = "${semester.label} 教学周历", columns = listOf("周次", "日期", "备注"),
-            rows = rows, termStartDate = start.toString(), warning = "教务系统未开放校历页，已按开学日期生成教学周历",
+            rows = rows, termStartDate = start.toString(), officialUrl = officialUrl,
+            warning = if (officialUrl.isBlank()) "教务系统未向学生账号开放校历菜单，以下周次按开学日期推算，可在“我的”里手动校正开学日期"
+            else "教务系统未向学生账号开放校历菜单，周次按教务处校历的开学日期推算，可打开官方校历核对",
         )
     }
 

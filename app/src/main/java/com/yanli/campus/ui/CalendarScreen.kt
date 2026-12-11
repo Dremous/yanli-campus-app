@@ -71,9 +71,10 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                 Text(
                     data.warning,
                     fontSize = 10.5.sp,
-                    color = WarnOrange,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                        .background(WarnOrange.copy(alpha = 0.08f)).padding(horizontal = 10.dp, vertical = 7.dp),
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
                 )
             }
             Spacer(Modifier.height(14.dp))
@@ -105,8 +106,20 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                         runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(data.remoteUrl))) }
                     }) { Text("打开校历文件", fontSize = 12.sp) }
                 }
-                data.rows.isEmpty() -> EmptyBlock("校历暂无内容")
-                else -> CalendarTable(data.columns, data.rows, wide)
+                data.rows.isEmpty() && data.officialUrl.isBlank() -> EmptyBlock("校历暂无内容")
+                else -> {
+                    if (data.rows.isNotEmpty()) CalendarTable(data.columns, data.rows, wide)
+                    if (data.officialUrl.isNotBlank()) {
+                        val context = LocalContext.current
+                        Spacer(Modifier.height(6.dp))
+                        TextButton(onClick = {
+                            val url = data.officialUrl
+                            runCatching {
+                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                            }
+                        }) { Text("打开教务处官方校历", fontSize = 12.sp) }
+                    }
+                }
             }
         }
         if (vm.calendarError.isNotBlank() && data != null) {
