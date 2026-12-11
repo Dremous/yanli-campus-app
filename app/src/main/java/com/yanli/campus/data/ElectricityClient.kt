@@ -51,7 +51,7 @@ class ElectricityClient {
             null -> ""
             is String -> data.trim()
             is JSONObject -> data.optString("token").trim()
-            else -> data?.toString()?.trim().orEmpty()
+            else -> data.toString().trim()
         }
         if (token.isBlank()) throw ElectricityException("EMPTY_TOKEN", "未能获取房间令牌，请稍后重试或重新选择宿舍")
         token

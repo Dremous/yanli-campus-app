@@ -1,8 +1,5 @@
-@file:Suppress("DEPRECATION")
-
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
@@ -36,12 +33,6 @@ android {
             "META-INF/LGPL2.1",
             "META-INF/DEPENDENCIES",
         )
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
