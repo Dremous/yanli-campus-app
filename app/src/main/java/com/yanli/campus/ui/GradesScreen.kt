@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,10 +67,7 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
     val required = plan?.totalCredits ?: 0.0
     val effectiveEarned = if ((plan?.earnedCredits ?: 0.0) > 0) plan!!.earnedCredits else earned
 
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 20.dp),
-    ) {
+    PageContainer(modifier = modifier, wide = wide) {
         PageHeader(
             title = "成绩",
             subtitle = "${records.size} 门课程 · 学分绩点与学业规划",
@@ -83,25 +81,39 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
         } else if (vm.gradesError.isNotBlank() && data == null) {
             CampusCard { ErrorBlock(vm.gradesError) { vm.refreshGrades() } }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                MetricCard(
-                    "平均绩点", String.format("%.2f", gpa), "满绩 5.0",
-                    MaterialTheme.colorScheme.primaryContainer,
-                    MaterialTheme.colorScheme.onPrimaryContainer,
-                    Modifier.weight(1f),
-                )
-                MetricCard(
-                    "已获学分", formatCredits(effectiveEarned), "通过 ${passed} 门",
-                    MaterialTheme.colorScheme.tertiaryContainer,
-                    MaterialTheme.colorScheme.onTertiaryContainer,
-                    Modifier.weight(1f),
-                )
-                MetricCard(
-                    "课程数", records.size.toString(), "含重修记录",
-                    MaterialTheme.colorScheme.secondaryContainer,
-                    MaterialTheme.colorScheme.onSecondaryContainer,
-                    Modifier.weight(1f),
-                )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 560.dp) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        MetricCard(
+                            "平均绩点", String.format("%.2f", gpa), "满绩 5.0",
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.onPrimaryContainer,
+                            Modifier.weight(1f),
+                        )
+                        MetricCard(
+                            "已获学分", formatCredits(effectiveEarned), "通过 ${passed} 门",
+                            MaterialTheme.colorScheme.tertiaryContainer,
+                            MaterialTheme.colorScheme.onTertiaryContainer,
+                            Modifier.weight(1f),
+                        )
+                        MetricCard(
+                            "课程数", records.size.toString(), "含重修记录",
+                            MaterialTheme.colorScheme.secondaryContainer,
+                            MaterialTheme.colorScheme.onSecondaryContainer,
+                            Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    CampusCard(padding = 12) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CompactMetric("平均绩点", String.format("%.2f", gpa), "满绩 5.0", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                            MetricDivider()
+                            CompactMetric("已获学分", formatCredits(effectiveEarned), "通过 ${passed} 门", MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                            MetricDivider()
+                            CompactMetric("课程数", records.size.toString(), "含重修记录", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -176,6 +188,28 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
             }
         }
     }
+}
+
+@Composable
+private fun CompactMetric(
+    label: String,
+    value: String,
+    hint: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = tint)
+        Spacer(Modifier.height(2.dp))
+        Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+@Composable
+private fun MetricDivider() {
+    Box(Modifier.width(1.dp).height(46.dp).background(MaterialTheme.colorScheme.outlineVariant))
 }
 
 @Composable

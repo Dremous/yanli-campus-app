@@ -28,6 +28,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -69,11 +71,7 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
     else selectedSemester?.label?.let { semesterText(it, 16) } ?: "教学日历"
     val refresh: () -> Unit = { vm.refreshCalendar(semester = selectedSemester) }
 
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    Column(
-        Modifier.fillMaxWidth().widthIn(max = 1040.dp).verticalScroll(rememberScrollState())
-            .padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 20.dp),
-    ) {
+    PageContainer(modifier = modifier, wide = wide, maxWidth = 1100.dp) {
         PageHeader(
             title = "校历",
             subtitle = subtitle,
@@ -84,22 +82,28 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
 
         if (semesters.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.School, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(7.dp))
-                Box(Modifier.weight(1f).widthIn(max = 360.dp)) {
-                    TextButton(
+                Box(Modifier.widthIn(max = 320.dp)) {
+                    FilterChip(
+                        selected = true,
                         onClick = { menuOpen = true },
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            semesterText(selectedSemester?.label.orEmpty(), 14),
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Icon(Icons.Outlined.ExpandMore, null, modifier = Modifier.size(16.dp))
-                    }
+                        label = {
+                            Text(
+                                semesterText(selectedSemester?.label.orEmpty(), 14),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.School, null, modifier = Modifier.size(17.dp)) },
+                        trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, modifier = Modifier.size(18.dp)) },
+                        shape = MaterialTheme.shapes.small,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    )
                     DropdownMenu(
                         expanded = menuOpen,
                         onDismissRequest = { menuOpen = false },
@@ -117,6 +121,7 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                         }
                     }
                 }
+                Spacer(Modifier.width(10.dp))
                 if (vm.loadingCalendar) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             }
             Spacer(Modifier.height(12.dp))
@@ -145,7 +150,6 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                 }
             }
         }
-    }
     }
 }
 

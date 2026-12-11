@@ -70,10 +70,7 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
     val earned = vm.plan?.earnedCredits?.takeIf { it > 0 } ?: records.filter { it.passed }.sumOf { it.credits }
     val passed = records.count { it.passed }
 
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 20.dp),
-    ) {
+    PageContainer(modifier = modifier, wide = wide, maxWidth = 920.dp) {
         PageHeader(
             title = "我的",
             subtitle = "个人信息、缓存与安全设置",

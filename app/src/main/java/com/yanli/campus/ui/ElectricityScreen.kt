@@ -70,10 +70,7 @@ fun ElectricityScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modi
     var showBind by remember { mutableStateOf(false) }
     val total = vm.meters.sumOf { it.balance }
 
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 20.dp),
-    ) {
+    PageContainer(modifier = modifier, wide = wide) {
         PageHeader(
             title = "空调电费",
             subtitle = "宿舍水电余额与充值",
@@ -190,12 +187,9 @@ fun ElectricityScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modi
                 vm.electricityLoading && vm.meters.isEmpty() -> CampusCard { LoadingBlock("正在读取电费…") }
                 vm.electricityError.isNotBlank() && vm.meters.isEmpty() -> CampusCard { ErrorBlock(vm.electricityError) { vm.refreshElectricity() } }
                 vm.meters.isEmpty() -> CampusCard { EmptyBlock("该宿舍暂无表计数据") }
-                else -> vm.meters.forEach { meter ->
-                    MeterCard(meter) {
-                        val url = "$ELECTRICITY_OFFICIAL?roomNo=${Uri.encode(meter.roomNo)}&meterId=${Uri.encode(meter.meterId)}"
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                    }
-                    Spacer(Modifier.height(12.dp))
+                else -> MeterGrid(vm.meters, wide) { meter ->
+                    val url = "$ELECTRICITY_OFFICIAL?roomNo=${Uri.encode(meter.roomNo)}&meterId=${Uri.encode(meter.meterId)}"
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 }
             }
 
@@ -252,6 +246,26 @@ private fun BindingCard(binding: ElectricityBinding, onRebind: () -> Unit) {
                 )
             }
             TextButton(onClick = onRebind) { Text("更换宿舍", fontSize = 11.sp) }
+        }
+    }
+}
+
+@Composable
+private fun MeterGrid(meters: List<ElectricityMeter>, wide: Boolean, onRecharge: (ElectricityMeter) -> Unit) {
+    if (!wide) {
+        meters.forEach { meter ->
+            MeterCard(meter) { onRecharge(meter) }
+            Spacer(Modifier.height(12.dp))
+        }
+    } else {
+        meters.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { meter ->
+                    Box(Modifier.weight(1f)) { MeterCard(meter) { onRecharge(meter) } }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

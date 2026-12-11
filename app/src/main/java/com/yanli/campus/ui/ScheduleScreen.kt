@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,11 +68,12 @@ fun ScheduleScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
     }
     var menuOpen by remember { mutableStateOf(false) }
     val maxWeek = maxOf(20, data?.courses?.flatMap { it.weeks }?.maxOrNull() ?: 20)
+    val weekListState = rememberLazyListState()
+    LaunchedEffect(selectedWeek, maxWeek) {
+        weekListState.animateScrollToItem((selectedWeek - 1).coerceIn(0, maxWeek - 1))
+    }
 
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 20.dp),
-    ) {
+    PageContainer(modifier = modifier, wide = wide, maxWidth = 1100.dp) {
         PageHeader(
             title = "课表",
             subtitle = listOfNotNull(data?.profile?.displayName?.takeIf { it.isNotBlank() }, data?.currentSemester?.label)
@@ -127,11 +132,12 @@ fun ScheduleScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
+            LazyRow(
+                state = weekListState,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                (1..maxWeek).forEach { week ->
+                items(maxWeek) { index ->
+                    val week = index + 1
                     val selected = week == selectedWeek
                     val isCurrent = week == data?.currentWeek
                     FilterChip(
