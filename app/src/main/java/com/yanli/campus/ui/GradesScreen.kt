@@ -22,9 +22,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -80,9 +83,24 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
             CampusCard { ErrorBlock(vm.gradesError) { vm.refreshGrades() } }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                MetricCard("平均绩点", String.format("%.2f", gpa), "满绩 5.0", SeedBlue, Modifier.weight(1f))
-                MetricCard("已获学分", formatCredits(effectiveEarned), "通过 ${passed} 门", SuccessGreen, Modifier.weight(1f))
-                MetricCard("课程数", records.size.toString(), "含重修记录", Color(0xFF7C4DFF), Modifier.weight(1f))
+                MetricCard(
+                    "平均绩点", String.format("%.2f", gpa), "满绩 5.0",
+                    MaterialTheme.colorScheme.primaryContainer,
+                    MaterialTheme.colorScheme.onPrimaryContainer,
+                    Modifier.weight(1f),
+                )
+                MetricCard(
+                    "已获学分", formatCredits(effectiveEarned), "通过 ${passed} 门",
+                    MaterialTheme.colorScheme.tertiaryContainer,
+                    MaterialTheme.colorScheme.onTertiaryContainer,
+                    Modifier.weight(1f),
+                )
+                MetricCard(
+                    "课程数", records.size.toString(), "含重修记录",
+                    MaterialTheme.colorScheme.secondaryContainer,
+                    MaterialTheme.colorScheme.onSecondaryContainer,
+                    Modifier.weight(1f),
+                )
             }
 
             Spacer(Modifier.height(14.dp))
@@ -103,21 +121,22 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf("全部") .plus(terms).forEach { term ->
-                    val selected = filter == term
-                    Box(
-                        Modifier.clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) SeedBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface)
-                            .padding(horizontal = 11.dp, vertical = 7.dp)
-                            .clickable { filter = term },
-                    ) {
-                        Text(
-                            term.ifBlank { "未标注学期" },
-                            fontSize = 11.sp,
-                            color = if (selected) SeedBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                        )
-                    }
+                listOf("全部").plus(terms).forEach { term ->
+                    FilterChip(
+                        selected = filter == term,
+                        onClick = { filter = term },
+                        label = {
+                            Text(
+                                term.ifBlank { "未标注学期" },
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        },
+                        shape = CircleShape,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -157,13 +176,37 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun MetricCard(label: String, value: String, note: String, accent: Color, modifier: Modifier = Modifier) {
-    CampusCard(modifier = modifier, padding = 14) {
-        Text(label, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Spacer(Modifier.height(5.dp))
-        Text(value, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
+private fun MetricCard(
+    label: String,
+    value: String,
+    note: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    CampusCard(modifier = modifier, padding = 14, containerColor = containerColor, contentColor = contentColor) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = contentColor.copy(alpha = 0.8f),
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            value,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = contentColor,
+            maxLines = 1,
+        )
         Spacer(Modifier.height(2.dp))
-        Text(note, fontSize = 9.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            note,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor.copy(alpha = 0.7f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -173,7 +216,7 @@ private fun StudyPlanCard(required: Double, earned: Double, loading: Boolean, er
     val gap = (required - earned).coerceAtLeast(0.0)
     CampusCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(Icons.Outlined.AutoGraph, SeedBlue, 36)
+            IconBadge(Icons.Outlined.AutoGraph, size = 36)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("学业规划", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -201,17 +244,17 @@ private fun StudyPlanCard(required: Double, earned: Double, loading: Boolean, er
             Text("登录教务后会自动读取“学业情况”页的培养方案总学分", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(formatCredits(earned), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = SuccessGreen)
-                Text(" / ${formatCredits(required)} 学分", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                Text(formatCredits(earned), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.tertiary)
+                Text(" / ${formatCredits(required)} 学分", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
                 Spacer(Modifier.weight(1f))
-                Text("${(ratio * 100).toInt()}%", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SeedBlue)
+                Text("${(ratio * 100).toInt()}%", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             }
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(
                 progress = { ratio },
                 modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)),
-                color = SuccessGreen,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             )
             Spacer(Modifier.height(10.dp))
             Row {
@@ -227,12 +270,21 @@ private fun StudyPlanCard(required: Double, earned: Double, loading: Boolean, er
 private fun GradeCard(record: GradeRecord, modifier: Modifier = Modifier) {
     CampusCard(modifier = modifier, padding = 14) {
         Row(verticalAlignment = Alignment.Top) {
-            Box(
-                Modifier.size(44.dp).clip(CircleShape)
-                    .background(gradeColor(record.score).copy(alpha = 0.10f)),
-                contentAlignment = Alignment.Center,
+            val (scoreContainer, scoreContent) = gradeTone(record.score)
+            Surface(
+                modifier = Modifier.size(46.dp),
+                shape = CircleShape,
+                color = scoreContainer,
+                contentColor = scoreContent,
             ) {
-                Text(record.scoreText, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = gradeColor(record.score), maxLines = 1)
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        record.scoreText,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
@@ -252,7 +304,7 @@ private fun GradeCard(record: GradeRecord, modifier: Modifier = Modifier) {
                 Text("绩点 ${record.gradePoint?.let { String.format("%.1f", it) } ?: "—"}", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (record.degreeCourse) {
                     Spacer(Modifier.height(4.dp))
-                    Badge("学位课", Color(0xFF7C4DFF))
+                    Badge("学位课", MaterialTheme.colorScheme.tertiary)
                 }
             }
         }

@@ -53,10 +53,6 @@ import coil.request.ImageRequest
 import com.yanli.campus.data.AppViewModel
 import com.yanli.campus.data.CalendarData
 
-private val HolidayInk = Color(0xFF9A6B00)
-private val HolidayPill = Color(0xFFFFD180)
-private val VacationFill = Color(0xFFFFF3D6)
-
 @Composable
 fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier) {
     val data = vm.calendar
@@ -191,7 +187,7 @@ private fun TableCard(data: CalendarData, currentWeek: Int, wide: Boolean) {
     val vacationRows = data.rows.filter(::isVacationRow)
     CampusCard(padding = 0) {
         Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)) {
-            Text(data.title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(data.title, style = MaterialTheme.typography.titleMedium)
             if (data.termStartDate.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -200,20 +196,19 @@ private fun TableCard(data: CalendarData, currentWeek: Int, wide: Boolean) {
                     } else {
                         "开学 ${data.termStartDate}"
                     },
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (data.holidayDates.isNotEmpty() || vacationRows.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.CalendarMonth, null, tint = HolidayInk, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Outlined.CalendarMonth, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        "橙色日期 = 法定假期 · 琥珀行 = 寒暑假",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = HolidayInk,
+                        "紫色日期 = 法定假期 · 绿色行 = 寒暑假",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -254,7 +249,7 @@ private fun CalendarTableBody(data: CalendarData, currentWeek: Int, modifier: Mo
     Column(modifier) {
         Row(
             Modifier.fillMaxWidth()
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.06f))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -262,9 +257,8 @@ private fun CalendarTableBody(data: CalendarData, currentWeek: Int, modifier: Mo
                 Text(
                     column,
                     modifier = Modifier.weight(columnWeight(columns, i)).padding(horizontal = 8.dp),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = if (i == 0) TextAlign.Center else TextAlign.Start,
                     maxLines = 1,
                 )
@@ -275,8 +269,8 @@ private fun CalendarTableBody(data: CalendarData, currentWeek: Int, modifier: Mo
             val vacation = isVacationRow(row)
             val hasHolidayText = row.any { Regex("假期|寒假|暑假").containsMatchIn(it) }
             val rowColor = when {
-                vacation -> VacationFill.copy(alpha = 0.7f)
-                current -> MaterialTheme.colorScheme.primary.copy(alpha = 0.07f)
+                vacation -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+                current -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                 else -> Color.Transparent
             }
             Row(
@@ -288,16 +282,17 @@ private fun CalendarTableBody(data: CalendarData, currentWeek: Int, modifier: Mo
                     val note = c == row.lastIndex && hasHolidayText
                     val emphasis = holiday || note || (current && c == 0)
                     val color = when {
-                        holiday || note -> HolidayInk
+                        holiday -> MaterialTheme.colorScheme.onSecondaryContainer
+                        note -> MaterialTheme.colorScheme.tertiary
                         current && c == 0 -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
                     }
                     val weight = columnWeight(columns, c)
                     if (holiday) {
                         Box(Modifier.weight(weight).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
                             Box(
-                                Modifier.clip(RoundedCornerShape(5.dp))
-                                    .background(HolidayPill.copy(alpha = 0.72f))
+                                Modifier.clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.secondaryContainer)
                                     .padding(horizontal = 5.dp, vertical = 2.dp),
                             ) {
                                 Text(
@@ -344,7 +339,7 @@ private fun ImageCard(vm: AppViewModel, data: CalendarData) {
     }
     CampusCard(padding = 0) {
         Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)) {
-            Text(data.title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(data.title, style = MaterialTheme.typography.titleMedium)
         }
         Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f))) {
             AsyncImage(

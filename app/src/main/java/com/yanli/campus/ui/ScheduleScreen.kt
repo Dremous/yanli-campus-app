@@ -1,9 +1,6 @@
 package com.yanli.campus.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,15 +18,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -81,21 +78,26 @@ fun ScheduleScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
         CampusCard(padding = 14) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box {
-                    OutlinedButton(
+                    FilterChip(
+                        selected = true,
                         onClick = { menuOpen = true },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            data?.currentSemester?.label ?: "选择学期",
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(Icons.Outlined.ExpandMore, null, modifier = Modifier.size(16.dp))
-                    }
+                        label = {
+                            Text(
+                                data?.currentSemester?.label ?: "选择学期",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, modifier = Modifier.size(18.dp)) },
+                        shape = MaterialTheme.shapes.small,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    )
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         data?.semesters.orEmpty().forEach { sem ->
                             DropdownMenuItem(
@@ -110,9 +112,9 @@ fun ScheduleScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                if (vm.isDemo) Badge("示例数据", Color(0xFF7C4DFF))
+                if (vm.isDemo) Badge("示例数据", MaterialTheme.colorScheme.tertiary)
                 Spacer(Modifier.weight(1f))
-                Badge("第${selectedWeek}周", SeedBlue, solid = true)
+                Badge("第${selectedWeek}周", MaterialTheme.colorScheme.primary, solid = true)
             }
             Spacer(Modifier.height(12.dp))
             Row(
@@ -122,25 +124,26 @@ fun ScheduleScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                 (1..maxWeek).forEach { week ->
                     val selected = week == selectedWeek
                     val isCurrent = week == data?.currentWeek
-                    Box(
-                        Modifier.size(width = 42.dp, height = 30.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) SeedBlue else MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { selectedWeek = week },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    FilterChip(
+                        selected = selected,
+                        onClick = { selectedWeek = week },
+                        label = {
                             Text(
                                 "$week",
-                                fontSize = 11.sp,
-                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             )
-                            if (isCurrent) {
-                                Box(Modifier.size(3.dp).clip(CircleShape).background(if (selected) Color.White else SeedBlue))
-                            }
-                        }
-                    }
+                        },
+                        leadingIcon = if (isCurrent) {
+                            { Box(Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) }
+                        } else null,
+                        shape = CircleShape,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    )
                 }
             }
         }
@@ -193,7 +196,10 @@ private fun CourseGridBody(data: ScheduleData, week: Int, wide: Boolean, modifie
         val rowCount = sections.size
 
         Column {
-            Row(Modifier.fillMaxWidth().height(headerHeight)) {
+            Row(
+                Modifier.fillMaxWidth().height(headerHeight)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
                 Spacer(Modifier.width(timeWidth))
                 days.forEach { day ->
                     Box(Modifier.width(dayWidth).fillMaxHeight(), contentAlignment = Alignment.Center) {
@@ -268,18 +274,17 @@ private fun CourseBlock(course: Course, width: Dp, height: Dp, x: Dp, y: Dp, wid
     val color = courseColor(course.color)
     Box(
         Modifier.offset(x = x, y = y).width(width).height(height).padding(2.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(color.copy(alpha = 0.13f))
-            .border(1.dp, color.copy(alpha = 0.25f), RoundedCornerShape(8.dp)),
+            .clip(MaterialTheme.shapes.small)
+            .background(color.copy(alpha = 0.14f)),
     ) {
-        Box(Modifier.width(3.dp).fillMaxHeight().background(color))
-        Column(Modifier.fillMaxSize().padding(start = 7.dp, end = 4.dp, top = 5.dp, bottom = 3.dp)) {
+        Box(Modifier.width(4.dp).fillMaxHeight().background(color))
+        Column(Modifier.fillMaxSize().padding(start = 8.dp, end = 5.dp, top = 6.dp, bottom = 4.dp)) {
             Text(
                 course.name,
                 fontSize = if (wide) 11.5.sp else 10.5.sp,
                 lineHeight = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = color.copy(alpha = 0.95f),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = if (height > 120.dp) 3 else 2,
                 overflow = TextOverflow.Ellipsis,
             )

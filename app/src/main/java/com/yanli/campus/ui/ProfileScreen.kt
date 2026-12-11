@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,9 +31,10 @@ import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -85,7 +87,7 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
                         Text(profile.displayName.ifBlank { "未命名" }, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         if (vm.isDemo) {
                             Spacer(Modifier.width(8.dp))
-                            Badge("演示", Color(0xFF7C4DFF))
+                            Badge("演示", MaterialTheme.colorScheme.tertiary)
                         }
                     }
                     Spacer(Modifier.height(3.dp))
@@ -109,7 +111,7 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
         Spacer(Modifier.height(14.dp))
         CampusCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(Icons.Outlined.School, SeedBlue, 36)
+                IconBadge(Icons.Outlined.School, size = 36)
                 Spacer(Modifier.width(10.dp))
                 Text("学籍信息", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -146,18 +148,19 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (mode, label) ->
-                        val selected = vm.themeMode == mode
-                        OutlinedButton(
+                        FilterChip(
+                            selected = vm.themeMode == mode,
                             onClick = { vm.setTheme(mode) },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(38.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (selected) SeedBlue.copy(alpha = 0.10f) else Color.Transparent,
-                                contentColor = if (selected) SeedBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                            label = {
+                                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             ),
-                        ) {
-                            Text(label, fontSize = 10.5.sp, maxLines = 1)
-                        }
+                        )
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -185,7 +188,7 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
             onClick = { showLogoutDialog = true },
             modifier = Modifier.fillMaxWidth().height(46.dp),
             shape = RoundedCornerShape(13.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed),
+            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
         ) {
             Icon(Icons.AutoMirrored.Outlined.Logout, null, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(6.dp))
@@ -212,7 +215,7 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
             text = { Text("本机保存的账号、课表、成绩与电费绑定将被清除。", fontSize = 12.5.sp) },
             confirmButton = {
                 TextButton(onClick = { showLogoutDialog = false; vm.logout() }) {
-                    Text("退出", color = DangerRed)
+                    Text("退出", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = { TextButton(onClick = { showLogoutDialog = false }) { Text("取消") } },
@@ -223,11 +226,11 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
 @Composable
 private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+        modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SeedBlue)
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(2.dp))
         Text(label, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -263,7 +266,7 @@ private fun SettingRow(icon: ImageVector, title: String, trailing: String, onCli
 private fun HorizontalDividerSoft() {
     androidx.compose.material3.HorizontalDivider(
         modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+        color = MaterialTheme.colorScheme.outlineVariant,
     )
 }
 
@@ -283,7 +286,7 @@ private fun TermStartDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     onValueChange = { text = it; error = "" },
                     placeholder = { Text("2026-08-31") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                 )
                 if (error.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
