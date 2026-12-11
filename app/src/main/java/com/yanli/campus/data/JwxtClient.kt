@@ -569,15 +569,21 @@ suspend fun loadCalendar(semester: Semester? = null): CalendarData = withContext
         if (years.isEmpty() || terms.isEmpty()) return emptyList()
         val selectedYear = yearSelect.select("option[selected]").firstOrNull()?.attr("value") ?: years.keys.first()
         val selectedTerm = termSelect.select("option[selected]").firstOrNull()?.attr("value") ?: terms.keys.first()
+        // 教务下拉里包含建校以来的全部学年，这里只保留最近三个学年，避免选择栏出现 2002 年的学期。
+        val currentStart = currentAcademicSemester().academicYearStart
+        val recentYears = years.keys.filter { key ->
+            val value = key.toIntOrNull() ?: return@filter false
+            key == selectedYear || (value in (currentStart - 2)..currentStart)
+        }
         val list = mutableListOf<Semester>()
-        years.keys.forEach { year ->
-            terms.forEach { (term, label) ->
+        recentYears.forEach { year ->
+            terms.forEach { (term, _) ->
                 val termNumber = when (term) { "3" -> 1; "12" -> 2; "16" -> 3; else -> 0 }
                 val sem = Semester("$year|$term", "$year-${year.toInt() + 1} 第${termNumber}学期", year == selectedYear && term == selectedTerm, termNumber)
                 if (!sem.isThirdTerm && sem.chronologicalIndex <= currentAcademicSemester().chronologicalIndex) list += sem
             }
         }
-        return list.sortedBy { it.chronologicalIndex }
+        return list.sortedBy { it.chronologicalIndex }.takeLast(6)
     }
 
     private fun parseScheduleJson(text: String): ScheduleData? {
