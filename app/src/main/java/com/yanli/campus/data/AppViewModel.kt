@@ -276,7 +276,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateTermStart(value: String): Boolean {
-        val date = parseDate(value) ?: return false
+        val date = parseLooseDate(value) ?: parseDate(value) ?: return false
         store.termStart = date.toString()
         termStart = date.toString()
         schedule = schedule?.copy(termStartDate = date.toString(), currentWeek = weekOfTerm(date))

@@ -40,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -274,29 +277,43 @@ private fun HorizontalDividerSoft() {
 private fun TermStartDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(vm.termStart) }
     var error by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("设置开学日期") },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("设置开学日期", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
-                Text("用于计算当前教学周，格式 yyyy-MM-dd", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(10.dp))
+                Text(
+                    "用于计算当前教学周，支持 2026-08-31、2026/8/31、2026年8月31日",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it; error = "" },
                     placeholder = { Text("2026-08-31") },
                     singleLine = true,
+                    isError = error.isNotBlank(),
                     shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
                 if (error.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
-                    Text(error, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.error)
+                    Text(error, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                if (vm.updateTermStart(text.trim())) onDismiss() else error = "日期格式不正确，请使用 2026-08-31"
+                when {
+                    text.isBlank() -> error = "请输入开学日期"
+                    vm.updateTermStart(text) -> onDismiss()
+                    else -> error = "日期无效，请检查年月日是否正确"
+                }
             }) { Text("保存") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },

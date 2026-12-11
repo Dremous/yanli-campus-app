@@ -769,5 +769,26 @@ suspend fun loadCalendar(semester: Semester? = null): CalendarData = withContext
 
 fun parseDate(text: String): LocalDate? = runCatching { LocalDate.parse(text.take(10)) }.getOrNull()
 
+/** 宽松解析用户输入的日期：支持 2026-08-31、2026/8/31、2026.8.31、2026年8月31日及全角数字。 */
+fun parseLooseDate(text: String): LocalDate? {
+    val normalized = StringBuilder()
+    for (ch in text.trim()) {
+        when {
+            ch in '０'..'９' -> normalized.append('0' + (ch - '０'))
+            ch in '0'..'9' -> normalized.append(ch)
+            ch in "-/－／.．。年月日" -> normalized.append('-')
+            ch.isWhitespace() -> Unit
+            else -> return null
+        }
+    }
+    val parts = normalized.split('-').filter { it.isNotBlank() }
+    if (parts.size != 3) return null
+    val year = parts[0].toIntOrNull() ?: return null
+    val month = parts[1].toIntOrNull() ?: return null
+    val day = parts[2].toIntOrNull() ?: return null
+    if (year !in 1900..2200 || month !in 1..12 || day !in 1..31) return null
+    return runCatching { LocalDate.of(year, month, day) }.getOrNull()
+}
+
 fun weekOfTerm(start: LocalDate): Int =
     (ChronoUnit.DAYS.between(start, LocalDate.now()) / 7 + 1).toInt().coerceIn(0, 30)
