@@ -9,10 +9,10 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.yanli.campus"
+        applicationId = "com.yanli.campus.compose"
         minSdk = 24
         targetSdk = 36
-        versionCode = 31
+        versionCode = 32
         versionName = "1.6.0"
     }
 
