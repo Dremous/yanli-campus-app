@@ -66,6 +66,7 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
     val context = LocalContext.current
     var showTermDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showClearCacheDialog by remember { mutableStateOf(false) }
     val records = vm.grades?.records.orEmpty()
     val earned = vm.plan?.earnedCredits?.takeIf { it > 0 } ?: records.filter { it.passed }.sumOf { it.credits }
     val passed = records.count { it.passed }
@@ -169,7 +170,7 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
             HorizontalDividerSoft()
             SettingRow(Icons.Outlined.CalendarMonth, "开学日期", vm.termStart.ifBlank { "未设置" }) { showTermDialog = true }
             HorizontalDividerSoft()
-            SettingRow(Icons.Outlined.DeleteOutline, "清除缓存", "课表、校历、成绩") { vm.clearCache() }
+            SettingRow(Icons.Outlined.DeleteOutline, "清除缓存", "课表、校历、成绩") { showClearCacheDialog = true }
             HorizontalDividerSoft()
             SettingRow(Icons.Outlined.SystemUpdate, "检查更新", if (vm.checkingUpdate) "检查中…" else (vm.updateMessage.ifBlank { "v${AppViewModel.APP_VERSION}" })) { vm.checkUpdate() }
             HorizontalDividerSoft()
@@ -207,6 +208,28 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
 
     if (showTermDialog) {
         TermStartDialog(vm, onDismiss = { showTermDialog = false })
+    }
+    if (showClearCacheDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearCacheDialog = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("清除本地缓存？", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "课表、校历、成绩与学业规划的本地缓存会被删除，随后重新从教务系统拉取。账号、密码与电费绑定不受影响。",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showClearCacheDialog = false; vm.clearCache() }) {
+                    Text("清除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearCacheDialog = false }) { Text("取消") }
+            },
+        )
     }
     if (showLogoutDialog) {
         AlertDialog(
