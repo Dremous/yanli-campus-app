@@ -36,6 +36,15 @@ data class Semester(
     val chronologicalIndex: Int get() = academicYearStart * 2 + if (termNumber == 2) 1 else 0
 }
 
+/**
+ * 学期名称用于导航栏 / 选择栏展示，去掉冗余的“学年”字样并限制长度，避免超出屏幕。
+ */
+fun semesterText(label: String, maxLength: Int = 12): String {
+    val clean = label.replace("学年", "").replace(" ", "").trim()
+    if (clean.isEmpty()) return "选择学期"
+    return if (clean.length <= maxLength) clean else clean.take(maxLength - 1) + "…"
+}
+
 fun currentAcademicSemester(today: java.time.LocalDate = java.time.LocalDate.now()): Semester {
     val year = if (today.monthValue >= 8) today.year else today.year - 1
     val term = if (today.monthValue in 2..7) 2 else 1

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yanli.campus.data.AppViewModel
+import com.yanli.campus.data.semesterText
 import com.yanli.campus.data.GradeRecord
 
 @Composable
@@ -127,8 +128,10 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
                         onClick = { filter = term },
                         label = {
                             Text(
-                                term.ifBlank { "未标注学期" },
+                                if (term.isBlank()) "未标注学期" else semesterText(term, 12),
                                 style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         shape = CircleShape,

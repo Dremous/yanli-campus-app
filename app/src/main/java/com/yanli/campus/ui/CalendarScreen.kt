@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.yanli.campus.data.AppViewModel
+import com.yanli.campus.data.semesterText
 import com.yanli.campus.data.CalendarData
 
 @Composable
@@ -64,7 +65,7 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
     var menuOpen by remember { mutableStateOf(false) }
     val currentWeek = schedule?.currentWeek ?: 0
     val subtitle = if (currentWeek > 0) "当前第 $currentWeek 周 · 教学日历"
-    else selectedSemester?.label?.takeIf { it.isNotBlank() } ?: "教学日历"
+    else selectedSemester?.label?.let { semesterText(it, 16) } ?: "教学日历"
     val refresh: () -> Unit = { vm.refreshCalendar(semester = selectedSemester) }
 
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -84,16 +85,17 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.School, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(7.dp))
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).widthIn(max = 360.dp)) {
                     TextButton(
                         onClick = { menuOpen = true },
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            selectedSemester?.label ?: "选择学期",
+                            semesterText(selectedSemester?.label.orEmpty(), 14),
                             fontSize = 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         Icon(Icons.Outlined.ExpandMore, null, modifier = Modifier.size(16.dp))
                     }

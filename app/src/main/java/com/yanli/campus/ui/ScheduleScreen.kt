@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yanli.campus.data.AppViewModel
+import com.yanli.campus.data.semesterText
 import com.yanli.campus.data.Course
 import com.yanli.campus.data.ScheduleData
 
@@ -77,13 +79,20 @@ fun ScheduleScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
 
         CampusCard(padding = 14) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box {
+                Badge("第${selectedWeek}周", MaterialTheme.colorScheme.primary, solid = true)
+                Spacer(Modifier.width(8.dp))
+                if (vm.isDemo) {
+                    Badge("示例", MaterialTheme.colorScheme.tertiary)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.widthIn(max = 168.dp)) {
                     FilterChip(
                         selected = true,
                         onClick = { menuOpen = true },
                         label = {
                             Text(
-                                data?.currentSemester?.label ?: "选择学期",
+                                semesterText(data?.currentSemester?.label.orEmpty(), 10),
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -111,10 +120,6 @@ fun ScheduleScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                         }
                     }
                 }
-                Spacer(Modifier.width(10.dp))
-                if (vm.isDemo) Badge("示例数据", MaterialTheme.colorScheme.tertiary)
-                Spacer(Modifier.weight(1f))
-                Badge("第${selectedWeek}周", MaterialTheme.colorScheme.primary, solid = true)
             }
             Spacer(Modifier.height(12.dp))
             Row(
