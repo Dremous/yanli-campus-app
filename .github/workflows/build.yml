@@ -1,320 +1,48 @@
-name: Build Desktop & Mobile
+name: Build Android (Compose)
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
-    tags:
-      - 'v*'
+    branches: [android-compose]
+  pull_request:
+    branches: [android-compose]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.50.1'
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: flutter analyze
-      - name: Run tests
-        shell: bash
-        run: |
-          set -o pipefail
-          flutter test --reporter expanded 2>&1 | tee test-results.txt
-      - name: Upload test log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: flutter-test-results
-          path: test-results.txt
-          if-no-files-found: warn
-
   android:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    name: Compose APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: subosito/flutter-action@v2
+
+      - uses: android-actions/setup-android@v3
         with:
-          flutter-version: '3.50.1'
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: flutter build apk --release --target-platform android-arm64
-      - uses: actions/upload-artifact@v4
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug and release
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
         with:
-          name: android-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: YanliCampus-compose-debug
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-  windows:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-    needs: test
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
         with:
-          flutter-version: '3.50.1'
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: flutter build windows --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-release
-          path: build/windows/x64/runner/Release/
+          name: YanliCampus-compose-release-unsigned
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-
-  macos:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-    needs: test
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.50.1'
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: flutter build macos --release
-      - run: ditto -c -k --sequesterRsrc --keepParent "build/macos/Build/Products/Release/YanliCampus.app" build/macos-app.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-app
-          path: build/macos-app.zip
-          if-no-files-found: error
-
-  ios:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-    needs: test
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.50.1'
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
-      - run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphoneos/Runner.app build/ios-app.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ios-unsigned-app
-          path: build/ios-app.zip
-          if-no-files-found: error
-
-  linux:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-    needs: test
-    # 22.04 的 glibc 2.35 兼容范围比 ubuntu-latest(24.04, glibc 2.39) 更广
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.50.1'
-          channel: stable
-          cache: true
-      - name: Install Linux build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev
-      - run: flutter pub get
-      - run: flutter build linux --release
-      - name: Package Linux bundle
-        run: |
-          cd build/linux/x64/release
-          zip -qr "$GITHUB_WORKSPACE/build/linux-x64.zip" bundle
-          unzip -l "$GITHUB_WORKSPACE/build/linux-x64.zip" | head -20
-      - name: Install nFPM
-        run: |
-          curl -fsSL -o /tmp/nfpm.tar.gz https://github.com/goreleaser/nfpm/releases/download/v2.49.1/nfpm_2.49.1_Linux_x86_64.tar.gz
-          sudo tar -xzf /tmp/nfpm.tar.gz -C /usr/local/bin nfpm
-          nfpm --version
-      - name: Build Linux packages
-        run: |
-          set -euo pipefail
-          VERSION=$(sed -n 's/^version: \([0-9][0-9.]*\)+\([0-9][0-9]*\)$/\1/p' pubspec.yaml)
-          RELEASE=$(sed -n 's/^version: [0-9][0-9.]*+\([0-9][0-9]*\)$/\1/p' pubspec.yaml)
-          test -n "$VERSION"
-          test -n "$RELEASE"
-          mkdir -p build/packages
-          for format in deb rpm archlinux; do
-            VERSION="$VERSION" RELEASE="$RELEASE" ARCH=amd64 \
-              nfpm package -f packaging/linux/nfpm.yaml -p "$format" -t build/packages
-          done
-          ls -lh build/packages
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-release
-          path: build/linux-x64.zip
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-packages
-          path: build/packages/*
-          if-no-files-found: error
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, android, windows, macos, ios, linux]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-
-      - name: Prepare release assets
-        id: assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-          mkdir -p release
-          cp artifacts/android-apk/app-release.apk "release/yanli-campus-${version}-android.apk"
-          cp artifacts/macos-app/macos-app.zip "release/yanli-campus-${version}-macos-unsigned.zip"
-          cp artifacts/ios-unsigned-app/ios-app.zip "release/yanli-campus-${version}-ios-unsigned.zip"
-          cp artifacts/linux-release/linux-x64.zip "release/yanli-campus-${version}-linux-x64.zip"
-          cp artifacts/linux-packages/*.deb "release/yanli-campus-${version}-amd64.deb"
-          cp artifacts/linux-packages/*.rpm "release/yanli-campus-${version}-x86_64.rpm"
-          cp artifacts/linux-packages/*.pkg.tar.zst "release/yanli-campus-${version}-x86_64.pkg.tar.zst"
-          (
-            cd artifacts/windows-release
-            zip -qr "$GITHUB_WORKSPACE/release/yanli-campus-${version}-windows-x64.zip" .
-          )
-          (
-            cd release
-            sha256sum yanli-campus-* > SHA256SUMS.txt
-          )
-          ls -lh release
-
-      - name: Publish CDN manifest and assets
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          version="${{ steps.assets.outputs.version }}"
-          tag="${{ github.ref_name }}"
-          export VERSION="$version"
-          export TAG="$tag"
-          export REPOSITORY="$GITHUB_REPOSITORY"
-          # jsDelivr 对分支总大小限制 50 MB。macOS 包约 20 MB，加上其余产物会超限，
-          # 因此 CDN 只放 Android、iOS、Windows 与校验文件；macOS、Linux 走 GitHub Release 链接。
-          # 客户端优先用 cdn_url 下载，没有 cdn_url 时回退 browser_download_url。
-          mkdir -p cdn
-          cp "release/yanli-campus-${version}-android.apk" cdn/
-          cp "release/yanli-campus-${version}-ios-unsigned.zip" cdn/
-          cp "release/yanli-campus-${version}-windows-x64.zip" cdn/
-          cp release/SHA256SUMS.txt cdn/
-          python3 - <<'PY'
-          import json, os
-          from datetime import datetime, timezone
-          from pathlib import Path
-
-          version = os.environ['VERSION']
-          tag = os.environ['TAG']
-          repo = os.environ['REPOSITORY']
-          release_page = f'https://github.com/{repo}/releases/tag/{tag}'
-          download_base = f'https://github.com/{repo}/releases/download/{tag}'
-          cdn_base = f'https://cdn.jsdelivr.net/gh/{repo}@cdn'
-
-          assets = []
-          for path in sorted(Path('release').iterdir()):
-              if not path.is_file():
-                  continue
-              size = path.stat().st_size
-              item = {
-                  'name': path.name,
-                  'size': size,
-                  'browser_download_url': f'{download_base}/{path.name}',
-              }
-              # jsDelivr 对 GitHub 单文件有 20 MB 限制；且分支总量不能超过 50 MB，
-              # 因此只有实际复制到 cdn 分支的文件才提供 cdn_url。
-              cached = Path('cdn') / path.name
-              if size <= 20_000_000 and cached.is_file():
-                  # 版本查询参数可绕过 jsDelivr 对同名文件的旧缓存/旧 403。
-                  item['cdn_url'] = f'{cdn_base}/{path.name}?v={version}'
-              assets.append(item)
-
-          manifest = {
-              'tag_name': tag,
-              'version': version,
-              'html_url': release_page,
-              'body': f'## 烟理校园 {version}\n\n学业规划改从教务“学生学业情况”培养方案读取毕业所需总学分：自动同步、7 天缓存，支持手动覆盖；教务不可达时保留上次值并提示。',
-              'published_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-              'assets': assets,
-          }
-          Path('cdn/latest.json').write_text(
-              json.dumps(manifest, ensure_ascii=False, indent=2) + '\n',
-              encoding='utf-8',
-          )
-          PY
-          cd cdn
-          git init -q
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .
-          git commit -q -m "release: ${tag} CDN assets"
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin HEAD:cdn
-          # jsDelivr 对分支文件有缓存，发布后主动刷新清单与校验文件，避免客户端读到上一版。
-          for file in latest.json SHA256SUMS.txt; do
-            curl -fsS "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@cdn/${file}" >/dev/null || true
-          done
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: 烟理校园 ${{ steps.assets.outputs.version }}
-          body: |
-            ## 烟理校园 ${{ steps.assets.outputs.version }}
-
-            五端单代码库版本：课表 / 校历 / 成绩 / 电费 / 我的。
-
-            - 新增 Linux x64 桌面端构建，使用 GTK3，解压后运行 `bundle/yanli_campus`，便于在 Linux 上测试既有功能；
-            - 应用内更新支持匹配 `linux-x64.zip`；Linux 包不进入 jsDelivr CDN，改走 GitHub Release 下载；
-            - 保留学业规划总学分、空调电费、课表、校历、成绩、加密缓存和应用内更新等既有能力。
-
-            - 版本：`${{ steps.assets.outputs.version }}`
-            - 构建方式：GitHub Actions `Build Desktop & Mobile`
-            - Actions 运行：[${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-            - 源码提交：`${{ github.sha }}`
-
-            ### 发布产物
-
-            | 平台 | 文件 | 说明 |
-            | --- | --- | --- |
-            | Android | `yanli-campus-${{ steps.assets.outputs.version }}-android.apk` | release 构建，debug 证书签名，适合测试安装 |
-            | Windows | `yanli-campus-${{ steps.assets.outputs.version }}-windows-x64.zip` | 解压后运行 `YanliCampus.exe` |
-            | macOS | `yanli-campus-${{ steps.assets.outputs.version }}-macos-unsigned.zip` | 未签名，需自行签名后安装 |
-            | iOS | `yanli-campus-${{ steps.assets.outputs.version }}-ios-unsigned.zip` | 未签名，需自行签名后安装 |
-            | Linux x64（通用） | `yanli-campus-${{ steps.assets.outputs.version }}-linux-x64.zip` | 解压后运行 `bundle/yanli_campus`，需 GTK3 与 libsecret |
-            | Debian / Ubuntu | `yanli-campus-${{ steps.assets.outputs.version }}-amd64.deb` | `sudo apt install ./yanli-campus-*.deb` |
-            | Fedora / RHEL / openSUSE | `yanli-campus-${{ steps.assets.outputs.version }}-x86_64.rpm` | `sudo dnf install ./yanli-campus-*.rpm` |
-            | Arch Linux | `yanli-campus-${{ steps.assets.outputs.version }}-x86_64.pkg.tar.zst` | `sudo pacman -U ./yanli-campus-*.pkg.tar.zst` |
-
-            校验文件：`SHA256SUMS.txt`
-          files: release/*
-          fail_on_unmatched_files: true
