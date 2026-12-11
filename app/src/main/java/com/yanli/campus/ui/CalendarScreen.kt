@@ -1,26 +1,40 @@
 package com.yanli.campus.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,148 +49,346 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.yanli.campus.data.AppViewModel
+import com.yanli.campus.data.CalendarData
+
+private val HolidayInk = Color(0xFF9A6B00)
+private val HolidayPill = Color(0xFFFFD180)
+private val VacationFill = Color(0xFFFFF3D6)
 
 @Composable
 fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier) {
     val data = vm.calendar
+    val schedule = vm.schedule
+    val semesters = schedule?.semesters.orEmpty()
+    var selectedSemester by remember(schedule?.currentSemester?.value) {
+        mutableStateOf(schedule?.currentSemester)
+    }
+    var menuOpen by remember { mutableStateOf(false) }
+    val currentWeek = schedule?.currentWeek ?: 0
+    val subtitle = if (currentWeek > 0) "当前第 $currentWeek 周 · 教学日历"
+    else selectedSemester?.label?.takeIf { it.isNotBlank() } ?: "教学日历"
+    val refresh: () -> Unit = { vm.refreshCalendar(semester = selectedSemester) }
+
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 20.dp),
     ) {
         PageHeader(
             title = "校历",
-            subtitle = data?.title?.takeIf { it.isNotBlank() } ?: "教学周安排与假期",
+            subtitle = subtitle,
             demo = vm.isDemo,
             loading = vm.loadingCalendar,
-            onRefresh = if (vm.isDemo) null else ({ vm.refreshCalendar() }),
+            onRefresh = if (vm.isDemo) null else refresh,
         )
 
-        CampusCard(padding = 16) {
+        if (semesters.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        vm.schedule?.currentSemester?.label ?: "当前学期",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (data?.termStartDate?.isNotBlank() == true) {
-                        Spacer(Modifier.height(3.dp))
-                        Text("开学日期 ${data.termStartDate}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Outlined.School, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(7.dp))
+                Box(Modifier.weight(1f)) {
+                    TextButton(
+                        onClick = { menuOpen = true },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            selectedSemester?.label ?: "选择学期",
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(Icons.Outlined.ExpandMore, null, modifier = Modifier.size(16.dp))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        semesters.forEach { sem ->
+                            DropdownMenuItem(
+                                text = { Text(sem.label, fontSize = 13.sp) },
+                                onClick = {
+                                    menuOpen = false
+                                    selectedSemester = sem
+                                    vm.refreshCalendar(semester = sem)
+                                },
+                            )
+                        }
                     }
                 }
-                Badge(if (data?.kind == "image") "校历图片" else "教学周历", SeedBlue)
+                if (vm.loadingCalendar) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             }
-            if (data != null && data.warning.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    data.warning,
-                    fontSize = 10.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
+            Spacer(Modifier.height(12.dp))
+        }
+
+        when {
+            vm.loadingCalendar && data == null -> CampusCard { LoadingBlock("正在读取校历…") }
+            data == null -> CampusCard {
+                CalendarStatus(
+                    title = if (vm.calendarError.isBlank()) "还没有校历数据" else "校历加载失败",
+                    message = vm.calendarError.ifBlank { "点击刷新从教务系统获取，之后打开直接使用本地缓存" },
+                    action = if (vm.calendarError.isBlank()) "获取校历" else "重试",
+                    onAction = refresh,
                 )
             }
-            Spacer(Modifier.height(14.dp))
-            when {
-                vm.loadingCalendar && data == null -> LoadingBlock("正在读取校历…")
-                vm.calendarError.isNotBlank() && data == null -> ErrorBlock(vm.calendarError) { vm.refreshCalendar() }
-                data == null -> EmptyBlock("暂无校历数据")
-                data.kind == "image" && data.imageUrl.isNotBlank() -> {
-                    val context = LocalContext.current
-                    val request = remember(data.imageUrl) {
-                        ImageRequest.Builder(context)
-                            .data(data.imageUrl)
-                            .addHeader("Cookie", vm.cookieHeader())
-                            .addHeader("Referer", "https://jwxt.yitsd.edu.cn/")
-                            .build()
-                    }
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                        AsyncImage(
-                            model = request,
-                            contentDescription = "校历",
-                            modifier = Modifier.fillMaxWidth(),
-                            contentScale = ContentScale.FillWidth,
-                        )
-                    }
+            else -> {
+                if (vm.calendarError.isNotBlank()) {
+                    CalendarErrorBanner(vm.calendarError, refresh)
+                    Spacer(Modifier.height(10.dp))
                 }
-                data.kind == "file" && data.remoteUrl.isNotBlank() -> {
-                    val context = LocalContext.current
-                    TextButton(onClick = {
-                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(data.remoteUrl))) }
-                    }) { Text("打开校历文件", fontSize = 12.sp) }
-                }
-                data.rows.isEmpty() && data.officialUrl.isBlank() -> EmptyBlock("校历暂无内容")
-                else -> {
-                    if (data.rows.isNotEmpty()) CalendarTable(data.columns, data.rows, wide)
-                    if (data.officialUrl.isNotBlank()) {
-                        val context = LocalContext.current
-                        Spacer(Modifier.height(6.dp))
-                        TextButton(onClick = {
-                            val url = data.officialUrl
-                            runCatching {
-                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                            }
-                        }) { Text("打开教务处官方校历", fontSize = 12.sp) }
-                    }
+                when {
+                    data.kind == "image" && data.imageUrl.isNotBlank() -> ImageCard(vm, data)
+                    data.kind == "file" && data.remoteUrl.isNotBlank() -> FileCard(data)
+                    data.rows.isEmpty() && data.officialUrl.isBlank() -> CampusCard { EmptyBlock("校历暂无内容") }
+                    else -> TableCard(data, currentWeek)
                 }
             }
         }
-        if (vm.calendarError.isNotBlank() && data != null) {
-            Spacer(Modifier.height(10.dp))
-            Text(vm.calendarError, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
-        }
     }
 }
 
 @Composable
-private fun CalendarTable(columns: List<String>, rows: List<List<String>>, wide: Boolean) {
-    if (wide) {
-        CalendarTableContent(columns, rows, Modifier.fillMaxWidth())
-    } else {
-        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            CalendarTableContent(columns, rows, Modifier.width(620.dp))
-        }
+private fun CalendarStatus(title: String, message: String, action: String, onAction: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 34.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            Icons.Outlined.CalendarMonth,
+            null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.size(42.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            message,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(16.dp))
+        OutlinedButton(onClick = onAction) { Text(action, fontSize = 13.sp) }
     }
 }
 
 @Composable
-private fun CalendarTableContent(columns: List<String>, rows: List<List<String>>, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(10.dp))) {
-        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 10.dp)) {
-            columns.forEachIndexed { i, col ->
+private fun CalendarErrorBanner(message: String, onRetry: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f))
+            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(message, Modifier.weight(1f), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
+        TextButton(onClick = onRetry) { Text("重试", fontSize = 12.5.sp) }
+    }
+}
+
+@Composable
+private fun TableCard(data: CalendarData, currentWeek: Int) {
+    val vacationRows = data.rows.filter(::isVacationRow)
+    CampusCard(padding = 0) {
+        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)) {
+            Text(data.title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            if (data.termStartDate.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    col,
-                    modifier = Modifier.weight(if (i == 0) 1f else 2f).padding(horizontal = 10.dp),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (data.officialUrl.contains("jiaowu.yitsd.edu.cn")) {
+                        "依据学校教务处公开校历整理 · 开学 ${data.termStartDate}"
+                    } else {
+                        "开学 ${data.termStartDate}"
+                    },
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                )
+            }
+            if (data.warning.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(data.warning, fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (data.holidayDates.isNotEmpty() || vacationRows.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.CalendarMonth, null, tint = HolidayInk, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "橙色日期 = 法定假期 · 琥珀行 = 寒暑假",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HolidayInk,
+                    )
+                }
+            }
+        }
+
+        CalendarTable(data, currentWeek)
+
+        if (data.officialUrl.isNotBlank()) {
+            val context = LocalContext.current
+            TextButton(
+                onClick = {
+                    val url = data.officialUrl
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                    }
+                },
+                modifier = Modifier.padding(start = 8.dp, bottom = 2.dp),
+            ) { Text("打开教务处官方校历", fontSize = 12.sp) }
+        }
+    }
+}
+
+@Composable
+private fun CalendarTable(data: CalendarData, currentWeek: Int) {
+    if (data.columns.isEmpty() || data.rows.isEmpty()) {
+        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text("校历暂无内容", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.06f))
+                .padding(vertical = 11.dp),
+        ) {
+            data.columns.forEachIndexed { i, column ->
+                Text(
+                    column,
+                    modifier = Modifier.weight(if (i == 0) 0.8f else 1.6f).padding(horizontal = 12.dp),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                     textAlign = if (i == 0) TextAlign.Center else TextAlign.Start,
                 )
             }
         }
-        rows.forEachIndexed { index, row ->
+        data.rows.forEachIndexed { index, row ->
+            val current = isCurrentWeek(row, currentWeek)
+            val vacation = isVacationRow(row)
+            val hasHolidayText = row.any { Regex("假期|寒假|暑假").containsMatchIn(it) }
+            val rowColor = when {
+                vacation -> VacationFill.copy(alpha = 0.7f)
+                current -> MaterialTheme.colorScheme.primary.copy(alpha = 0.07f)
+                else -> Color.Transparent
+            }
             Row(
-                Modifier.fillMaxWidth()
-                    .background(if (index % 2 == 0) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                    .padding(vertical = 9.dp),
+                Modifier.fillMaxWidth().background(rowColor).padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                for (i in columns.indices) {
-                    val value = row.getOrElse(i) { "" }
-                    Text(
-                        value,
-                        modifier = Modifier.weight(if (i == 0) 1f else 2f).padding(horizontal = 10.dp),
-                        fontSize = 11.sp,
-                        color = if (value.contains("本周")) SeedBlue else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = if (value.contains("本周")) FontWeight.Medium else FontWeight.Normal,
-                        textAlign = if (i == 0) TextAlign.Center else TextAlign.Start,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                row.forEachIndexed { c, cell ->
+                    val holiday = c > 0 && data.holidayDates.contains(cell)
+                    val note = c == row.lastIndex && hasHolidayText
+                    val emphasis = holiday || note || (current && c == 0)
+                    val color = when {
+                        holiday || note -> HolidayInk
+                        current && c == 0 -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                    }
+                    val weight = if (c == 0) 0.8f else 1.6f
+                    if (holiday) {
+                        Box(Modifier.weight(weight).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                            Box(
+                                Modifier.clip(RoundedCornerShape(5.dp))
+                                    .background(HolidayPill.copy(alpha = 0.72f))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    cell,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = color,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    } else {
+                        Box(Modifier.weight(weight).padding(horizontal = 12.dp)) {
+                            Text(
+                                cell,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (emphasis) FontWeight.Bold else FontWeight.Normal,
+                                color = color,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = if (c == 0) TextAlign.Center else TextAlign.Start,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
             }
-            if (index != rows.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+            if (index != data.rows.lastIndex) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), thickness = 0.6.dp)
+            }
         }
     }
 }
+
+@Composable
+private fun ImageCard(vm: AppViewModel, data: CalendarData) {
+    val context = LocalContext.current
+    val request = remember(data.imageUrl) {
+        ImageRequest.Builder(context)
+            .data(data.imageUrl)
+            .addHeader("Cookie", vm.cookieHeader())
+            .addHeader("Referer", "https://jwxt.yitsd.edu.cn/")
+            .build()
+    }
+    CampusCard(padding = 0) {
+        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)) {
+            Text(data.title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f))) {
+            AsyncImage(
+                model = request,
+                contentDescription = "校历",
+                modifier = Modifier.fillMaxWidth(),
+                contentScale = ContentScale.FillWidth,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun FileCard(data: CalendarData) {
+    val context = LocalContext.current
+    CampusCard {
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Outlined.Description, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(46.dp))
+            Spacer(Modifier.height(12.dp))
+            Text(
+                data.title.ifBlank { "校历文件" },
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "教务系统返回的是附件。受登录态限制，附件需在已登录的浏览器中下载；可直接在电脑浏览器打开教务系统「校历」页面查看。",
+                fontSize = 12.5.sp,
+                lineHeight = 20.sp,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(
+                onClick = {
+                    val url = data.remoteUrl
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                    }
+                },
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) { Text("打开附件", fontSize = 12.5.sp) }
+        }
+    }
+}
+
+private fun isCurrentWeek(row: List<String>, currentWeek: Int): Boolean {
+    if (currentWeek <= 0 || row.isEmpty()) return false
+    val match = Regex("第\\s*(\\d{1,2})\\s*周").find(row.first()) ?: return false
+    return match.groupValues[1].toIntOrNull() == currentWeek
+}
+
+private fun isVacationRow(row: List<String>): Boolean = row.any { Regex("寒假|暑假").containsMatchIn(it) }

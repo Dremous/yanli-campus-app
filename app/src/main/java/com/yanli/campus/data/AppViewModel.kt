@@ -197,14 +197,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refreshCalendar(silent: Boolean = false) {
+    fun refreshCalendar(silent: Boolean = false, semester: Semester? = null) {
         if (profile?.demo == true) return
         if (loadingCalendar) return
         viewModelScope.launch {
             loadingCalendar = true
             calendarError = ""
             try {
-                val data = jwxtLock.withLock { jwxt.loadCalendar(schedule?.currentSemester) }
+                val data = jwxtLock.withLock { jwxt.loadCalendar(semester ?: schedule?.currentSemester) }
                 calendar = data
                 store.calendar = data
                 val current = schedule

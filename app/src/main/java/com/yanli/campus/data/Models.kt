@@ -130,6 +130,7 @@ data class CalendarData(
     val termStartDate: String = "",
     val warning: String = "",
     val officialUrl: String = "",
+    val holidayDates: List<String> = emptyList(),
 )
 
 @Serializable
