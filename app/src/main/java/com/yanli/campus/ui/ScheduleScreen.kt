@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -107,7 +108,11 @@ fun ScheduleScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                             selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         ),
                     )
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        modifier = Modifier.heightIn(max = 320.dp),
+                    ) {
                         data?.semesters.orEmpty().forEach { sem ->
                             DropdownMenuItem(
                                 text = { Text(sem.label, fontSize = 13.sp) },
