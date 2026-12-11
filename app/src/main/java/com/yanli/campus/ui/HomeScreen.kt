@@ -155,8 +155,9 @@ private fun SideRail(vm: AppViewModel) {
                 verticalArrangement = Arrangement.SpaceEvenly,
             ) {
                 navItems.forEachIndexed { index, item ->
+                    val selected = vm.tab == index
                     NavigationRailItem(
-                        selected = vm.tab == index,
+                        selected = selected,
                         onClick = { vm.tab = index },
                         icon = { Icon(if (selected) item.selectedIcon else item.icon, item.label, modifier = Modifier.size(22.dp)) },
                         label = { Text(item.label, style = MaterialTheme.typography.labelMedium) },
