@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.yanli.campus"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.yanli.campus.compose"
