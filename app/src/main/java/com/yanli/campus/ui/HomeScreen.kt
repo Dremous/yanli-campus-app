@@ -1,6 +1,7 @@
 package com.yanli.campus.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -148,27 +149,31 @@ private fun SideRail(vm: AppViewModel) {
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Spacer(Modifier.height(24.dp))
-            navItems.forEachIndexed { index, item ->
-                val selected = vm.tab == index
-                NavigationRailItem(
-                    selected = selected,
-                    onClick = { vm.tab = index },
-                    icon = { Icon(item.icon, item.label, modifier = Modifier.size(22.dp)) },
-                    label = { Text(item.label, style = MaterialTheme.typography.labelMedium) },
-                    alwaysShowLabel = true,
-                    colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
-                Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(16.dp))
+            Column(
+                Modifier.weight(1f).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                navItems.forEachIndexed { index, item ->
+                    NavigationRailItem(
+                        selected = vm.tab == index,
+                        onClick = { vm.tab = index },
+                        icon = { Icon(item.icon, item.label, modifier = Modifier.size(22.dp)) },
+                        label = { Text(item.label, style = MaterialTheme.typography.labelMedium) },
+                        alwaysShowLabel = true,
+                        colors = NavigationRailItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(8.dp))
             Text(
                 "v${AppViewModel.APP_VERSION}",
                 style = MaterialTheme.typography.labelSmall,
