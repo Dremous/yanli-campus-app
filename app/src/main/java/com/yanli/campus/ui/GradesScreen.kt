@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,7 +71,7 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
     PageContainer(modifier = modifier, wide = wide) {
         PageHeader(
             title = "成绩",
-            subtitle = "${records.size} 门课程 · 学分绩点与学业规划",
+            subtitle = "${records.size} 条记录 · ${terms.size} 个学期",
             demo = vm.isDemo,
             loading = vm.loadingGrades,
             onRefresh = if (vm.isDemo) null else ({ vm.refreshGrades(); vm.refreshPlan() }),
@@ -81,40 +82,17 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
         } else if (vm.gradesError.isNotBlank() && data == null) {
             CampusCard { ErrorBlock(vm.gradesError) { vm.refreshGrades() } }
         } else {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth >= 560.dp) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        MetricCard(
-                            "平均绩点", String.format("%.2f", gpa), "满绩 5.0",
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.onPrimaryContainer,
-                            Modifier.weight(1f),
-                        )
-                        MetricCard(
-                            "已获学分", formatCredits(effectiveEarned), "通过 ${passed} 门",
-                            MaterialTheme.colorScheme.tertiaryContainer,
-                            MaterialTheme.colorScheme.onTertiaryContainer,
-                            Modifier.weight(1f),
-                        )
-                        MetricCard(
-                            "课程数", records.size.toString(), "含重修记录",
-                            MaterialTheme.colorScheme.secondaryContainer,
-                            MaterialTheme.colorScheme.onSecondaryContainer,
-                            Modifier.weight(1f),
-                        )
-                    }
-                } else {
-                    CampusCard(padding = 12) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CompactMetric("平均绩点", String.format("%.2f", gpa), "满绩 5.0", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                            MetricDivider()
-                            CompactMetric("已获学分", formatCredits(effectiveEarned), "通过 ${passed} 门", MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-                            MetricDivider()
-                            CompactMetric("课程数", records.size.toString(), "含重修记录", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
+            GradeOverview(
+                earned = effectiveEarned,
+                gpa = gpa,
+                averageScore = records.filter { it.score != null && it.credits > 0 }
+                    .let { weighted ->
+                        val credits = weighted.sumOf { it.credits }
+                        if (credits <= 0) 0.0 else weighted.sumOf { (it.score ?: 0.0) * it.credits } / credits
+                    },
+                courseCount = records.size,
+                passed = passed,
+            )
 
             Spacer(Modifier.height(14.dp))
             StudyPlanCard(
@@ -134,19 +112,19 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf("全部").plus(terms).forEach { term ->
+                listOf("全部学期").plus(terms).forEach { term ->
                     FilterChip(
-                        selected = filter == term,
-                        onClick = { filter = term },
+                        selected = (term == "全部学期" && filter == "全部") || filter == term,
+                        onClick = { filter = if (term == "全部学期") "全部" else term },
                         label = {
                             Text(
                                 if (term.isBlank()) "未标注学期" else semesterText(term, 12),
-                                style = MaterialTheme.typography.labelMedium,
+                                fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(8.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -162,13 +140,29 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
                 val groups = visible.groupBy { it.termLabel }
                 groups.forEach { (term, list) ->
                     if (filter == "全部" && term.isNotBlank()) {
-                        Text(
-                            term,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-                        )
+                        val avg = list.mapNotNull { it.score }.takeIf { it.isNotEmpty() }?.average() ?: 0.0
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.width(4.dp).height(18.dp)
+                                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+                            )
+                            Spacer(Modifier.width(9.dp))
+                            Text(
+                                term,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.W800,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "${list.size} 条" + if (avg > 0) " · 均分 ${String.format("%.1f", avg)}" else "",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                            )
+                        }
                     }
                     if (wide) {
                         list.chunked(2).forEach { row ->
@@ -191,60 +185,69 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun CompactMetric(
-    label: String,
-    value: String,
-    hint: String,
-    tint: Color,
-    modifier: Modifier = Modifier,
+private fun GradeOverview(
+    earned: Double,
+    gpa: Double,
+    averageScore: Double,
+    courseCount: Int,
+    passed: Int,
 ) {
-    Column(modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(4.dp))
-        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = tint)
-        Spacer(Modifier.height(2.dp))
-        Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    val primary = MaterialTheme.colorScheme.primary
+    val gradient = Brush.linearGradient(
+        listOf(primary, lerp(primary, Color(0xFF10204A), 0.35f)),
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = Color.Transparent,
+    ) {
+        Box(Modifier.background(gradient).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 18.dp)) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "学业概览",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.W700,
+                        color = Color.White,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "按最佳成绩估算",
+                        fontSize = 10.5.sp,
+                        color = Color.White.copy(alpha = 0.72f),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "$courseCount 门课程 · $passed 门已通过",
+                    fontSize = 11.5.sp,
+                    color = Color.White.copy(alpha = 0.74f),
+                )
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OverviewMetric(formatCredits(earned), "已获学分", Modifier.weight(1f))
+                    OverviewDivider()
+                    OverviewMetric(if (gpa > 0) String.format("%.2f", gpa) else "—", "参考绩点", Modifier.weight(1f))
+                    OverviewDivider()
+                    OverviewMetric(if (averageScore > 0) String.format("%.1f", averageScore) else "—", "加权均分", Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun MetricDivider() {
-    Box(Modifier.width(1.dp).height(46.dp).background(MaterialTheme.colorScheme.outlineVariant))
+private fun OverviewMetric(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontSize = 27.sp, lineHeight = 29.sp, fontWeight = FontWeight.W800, color = Color.White)
+        Spacer(Modifier.height(5.dp))
+        Text(label, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.7f))
+    }
 }
 
 @Composable
-private fun MetricCard(
-    label: String,
-    value: String,
-    note: String,
-    containerColor: Color,
-    contentColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    CampusCard(modifier = modifier, padding = 14, containerColor = containerColor, contentColor = contentColor) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = contentColor.copy(alpha = 0.8f),
-            maxLines = 1,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            value,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = contentColor,
-            maxLines = 1,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            note,
-            style = MaterialTheme.typography.labelSmall,
-            color = contentColor.copy(alpha = 0.7f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+private fun OverviewDivider() {
+    Box(Modifier.width(1.dp).height(38.dp).background(Color.White.copy(alpha = 0.16f)))
 }
 
 @Composable

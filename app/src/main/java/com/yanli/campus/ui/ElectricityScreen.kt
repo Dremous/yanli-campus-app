@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ElectricMeter
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -118,66 +119,34 @@ fun ElectricityScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modi
 
         if (vm.binding != null) {
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val amountColor = if (total > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.error
-                CampusCard(
-                    Modifier.weight(1f),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Text(
-                        "当前余额",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("¥", style = MaterialTheme.typography.titleSmall, color = amountColor)
+            CampusCard(padding = 20) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            formatMoney(total),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = amountColor,
+                            if (vm.meters.size == 1) "当前余额" else "全部表余额",
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "¥ ${formatMoney(total)}",
+                            fontSize = 34.sp,
+                            lineHeight = 38.sp,
+                            fontWeight = FontWeight.W900,
+                            color = if (total > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (vm.electricityLoading) "正在读取电表…" else "共 ${vm.meters.size} 个表计",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (vm.electricityLoading) "正在刷新…" else "共 ${vm.meters.size} 个表计",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-                    )
-                }
-                CampusCard(
-                    Modifier.weight(1f),
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                ) {
-                    Text(
-                        "表计状态",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    val normal = vm.meters.count { it.normal }
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            "$normal",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                        Text(
-                            " / ${vm.meters.size}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f),
-                            modifier = Modifier.padding(bottom = 4.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (normal == vm.meters.size && vm.meters.isNotEmpty()) "全部正常" else "存在离线或欠费表计",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f),
+                    Icon(
+                        Icons.Outlined.ElectricMeter,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                        modifier = Modifier.size(38.dp),
                     )
                 }
             }

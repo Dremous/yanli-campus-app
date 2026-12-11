@@ -71,7 +71,7 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
     else selectedSemester?.label?.let { semesterText(it, 16) } ?: "教学日历"
     val refresh: () -> Unit = { vm.refreshCalendar(semester = selectedSemester) }
 
-    PageContainer(modifier = modifier, wide = wide, maxWidth = 1100.dp) {
+    PageContainer(modifier = modifier, wide = wide, maxWidth = 1040.dp) {
         PageHeader(
             title = "校历",
             subtitle = subtitle,

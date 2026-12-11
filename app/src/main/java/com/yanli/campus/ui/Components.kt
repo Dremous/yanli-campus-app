@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 fun CampusCard(
     modifier: Modifier = Modifier,
     padding: Int = 18,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -71,7 +71,7 @@ fun PageContainer(
         Column(
             Modifier.fillMaxHeight().widthIn(max = maxWidth).fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 20.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp),
             content = content,
         )
     }
@@ -86,27 +86,30 @@ fun PageHeader(
     onRefresh: (() -> Unit)? = null,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().padding(bottom = 16.dp),
+        verticalAlignment = Alignment.Top,
     ) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.headlineMedium,
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.W800,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 if (demo) {
-                    Spacer(Modifier.size(8.dp))
-                    Badge("演示", MaterialTheme.colorScheme.tertiary)
+                    Spacer(Modifier.width(8.dp))
+                    DemoBadge()
                 }
             }
             if (subtitle.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -114,17 +117,30 @@ fun PageHeader(
         }
         if (loading) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.width(8.dp))
         }
         if (onRefresh != null) {
-            FilledTonalIconButton(
-                onClick = onRefresh,
-                enabled = !loading,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "刷新", modifier = Modifier.size(20.dp))
+            IconButton(onClick = onRefresh, enabled = !loading) {
+                Icon(
+                    Icons.Outlined.Refresh,
+                    contentDescription = "刷新",
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                )
             }
         }
+    }
+}
+
+@Composable
+fun DemoBadge() {
+    Surface(shape = CircleShape, color = Color(0xFFFFF3D6), contentColor = Color(0xFF9A6B00)) {
+        Text(
+            "演示",
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.W700,
+        )
     }
 }
 
@@ -225,8 +241,8 @@ fun IconBadge(icon: ImageVector, tint: Color? = null, size: Int = 38) {
     Surface(
         modifier = Modifier.size(size.dp),
         shape = MaterialTheme.shapes.medium,
-        color = tint?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.primaryContainer,
-        contentColor = tint ?: MaterialTheme.colorScheme.onPrimaryContainer,
+        color = tint?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+        contentColor = tint ?: MaterialTheme.colorScheme.primary,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, null, modifier = Modifier.size((size * 0.5f).dp))
@@ -239,8 +255,8 @@ fun Avatar(text: String, size: Int = 52) {
     Surface(
         modifier = Modifier.size(size.dp),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+        contentColor = MaterialTheme.colorScheme.primary,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
@@ -268,6 +284,6 @@ fun gradeTone(score: Double?): Pair<Color, Color> = when {
 }
 
 fun courseColor(index: Int): Color = listOf(
-    Color(0xFF4655B0), Color(0xFF2E6A4E), Color(0xFF8A5100), Color(0xFF6A4BA8),
-    Color(0xFF2F5DA8), Color(0xFF9C4146), Color(0xFF00696E), Color(0xFF6B4E9E),
+    Color(0xFFFF6B5A), Color(0xFFFFB23F), Color(0xFF2ED3A6), Color(0xFF8B6CFF),
+    Color(0xFF4D7CFF), Color(0xFFFF7EB6), Color(0xFF22B8CF), Color(0xFF9BC53D),
 )[(index % 8 + 8) % 8]

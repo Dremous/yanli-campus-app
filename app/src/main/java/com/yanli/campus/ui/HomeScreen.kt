@@ -19,11 +19,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.EventNote
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -50,14 +55,14 @@ import androidx.compose.ui.unit.sp
 import com.yanli.campus.R
 import com.yanli.campus.data.AppViewModel
 
-private data class NavItem(val label: String, val icon: ImageVector)
+private data class NavItem(val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
 private val navItems = listOf(
-    NavItem("课表", Icons.Outlined.CalendarMonth),
-    NavItem("校历", Icons.AutoMirrored.Outlined.EventNote),
-    NavItem("成绩", Icons.Outlined.BarChart),
-    NavItem("电费", Icons.Outlined.Bolt),
-    NavItem("我的", Icons.Outlined.PersonOutline),
+    NavItem("课表", Icons.Outlined.GridView, Icons.Filled.GridView),
+    NavItem("校历", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
+    NavItem("成绩", Icons.Outlined.BarChart, Icons.Filled.BarChart),
+    NavItem("电费", Icons.Outlined.Bolt, Icons.Filled.Bolt),
+    NavItem("我的", Icons.Outlined.Person, Icons.Filled.Person),
 )
 
 @Composable
@@ -88,14 +93,14 @@ fun HomeScreen(vm: AppViewModel) {
                 containerColor = MaterialTheme.colorScheme.background,
                 bottomBar = {
                     NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 3.dp,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        tonalElevation = 0.dp,
                     ) {
                         navItems.forEachIndexed { index, item ->
                             NavigationBarItem(
                                 selected = vm.tab == index,
                                 onClick = { vm.tab = index },
-                                icon = { Icon(item.icon, item.label, modifier = Modifier.size(22.dp)) },
+                                icon = { Icon(if (vm.tab == index) item.selectedIcon else item.icon, item.label, modifier = Modifier.size(22.dp)) },
                                 label = {
                                     Text(
                                         item.label,
@@ -104,9 +109,9 @@ fun HomeScreen(vm: AppViewModel) {
                                     )
                                 },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
                                     selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 ),
@@ -125,28 +130,22 @@ fun HomeScreen(vm: AppViewModel) {
 
 @Composable
 private fun SideRail(vm: AppViewModel) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
         Column(
-            Modifier.width(96.dp).fillMaxHeight().padding(vertical = 18.dp),
+            Modifier.width(190.dp).fillMaxHeight().padding(vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.app_icon),
-                    contentDescription = null,
-                    modifier = Modifier.clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.Crop,
-                )
-            }
+            Image(
+                painter = painterResource(R.drawable.app_icon),
+                contentDescription = null,
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
+                contentScale = ContentScale.Crop,
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 "烟理校园",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.W700,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(16.dp))
@@ -159,13 +158,13 @@ private fun SideRail(vm: AppViewModel) {
                     NavigationRailItem(
                         selected = vm.tab == index,
                         onClick = { vm.tab = index },
-                        icon = { Icon(item.icon, item.label, modifier = Modifier.size(22.dp)) },
+                        icon = { Icon(if (selected) item.selectedIcon else item.icon, item.label, modifier = Modifier.size(22.dp)) },
                         label = { Text(item.label, style = MaterialTheme.typography.labelMedium) },
                         alwaysShowLabel = true,
                         colors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
                             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
