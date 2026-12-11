@@ -276,7 +276,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         themeMode = mode
     }
 
-    fun setAutoLogin(value: Boolean) {
+    fun updateAutoLogin(value: Boolean) {
         autoLogin = value
         store.autoLogin = value
     }

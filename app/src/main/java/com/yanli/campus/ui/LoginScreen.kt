@@ -153,7 +153,7 @@ fun LoginScreen(vm: AppViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = auto,
-                        onCheckedChange = { auto = it; vm.setAutoLogin(it) },
+                        onCheckedChange = { auto = it; vm.updateAutoLogin(it) },
                         colors = CheckboxDefaults.colors(checkedColor = SeedBlue),
                     )
                     Text("自动登录", fontSize = 12.5.sp)
