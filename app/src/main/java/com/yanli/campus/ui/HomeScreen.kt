@@ -198,7 +198,8 @@ private fun SideRail(vm: AppViewModel) {
 private fun ScreenHost(vm: AppViewModel, wide: Boolean) {
     val modifier = Modifier.fillMaxSize()
     val motion = MaterialTheme.motionScheme
-    val spatial = motion.defaultSpatialSpec<IntOffset>()
+    val spatialX = motion.defaultSpatialSpec<IntOffset>()
+    val spatialScale = motion.defaultSpatialSpec<Float>()
     val effects = motion.defaultEffectsSpec<Float>()
     AnimatedContent(
         targetState = vm.tab,
@@ -207,13 +208,13 @@ private fun ScreenHost(vm: AppViewModel, wide: Boolean) {
             val forward = targetState > initialState
             val enter = if (forward) 1 else -1
             (
-                slideInHorizontally(animationSpec = spatial) { width -> width / 14 * enter } +
+                slideInHorizontally(animationSpec = spatialX) { width -> width / 14 * enter } +
                     fadeIn(animationSpec = effects) +
-                    scaleIn(animationSpec = spatial, initialScale = 0.97f)
+                    scaleIn(animationSpec = spatialScale, initialScale = 0.97f)
                 ) togetherWith (
-                slideOutHorizontally(animationSpec = spatial) { width -> -width / 20 * enter } +
+                slideOutHorizontally(animationSpec = spatialX) { width -> -width / 20 * enter } +
                     fadeOut(animationSpec = effects) +
-                    scaleOut(animationSpec = spatial, targetScale = 0.99f)
+                    scaleOut(animationSpec = spatialScale, targetScale = 0.99f)
                 )
         },
         label = "tab-content",
