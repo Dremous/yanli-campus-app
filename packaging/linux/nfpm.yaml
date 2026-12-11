@@ -1,0 +1,44 @@
+# nFPM 配置：生成 .deb / .rpm / .pkg.tar.zst
+# 用法：VERSION=1.6.0 RELEASE=20 nfpm package -f packaging/linux/nfpm.yaml -p deb -t build/packages
+name: yanli-campus
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+release: ${RELEASE}
+section: utils
+priority: optional
+maintainer: Dremous <dremous@users.noreply.github.com>
+description: |
+  烟理校园：烟台理工学院校园信息客户端。
+  提供课表、校历、成绩、学业规划、空调电费与个人信息查询。
+vendor: Dremous
+homepage: https://github.com/Dremous/yanli-campus-app
+license: Proprietary
+contents:
+  - src: build/linux/x64/release/bundle
+    dst: /opt/yanli-campus
+  - src: packaging/linux/yanli-campus
+    dst: /usr/bin/yanli-campus
+    file_info:
+      mode: 0755
+  - src: packaging/linux/yanli-campus.desktop
+    dst: /usr/share/applications/yanli-campus.desktop
+  - src: packaging/linux/yanli-campus.png
+    dst: /usr/share/icons/hicolor/512x512/apps/yanli-campus.png
+rpm:
+  packager: Dremous <dremous@users.noreply.github.com>
+archlinux:
+  packager: Dremous <dremous@users.noreply.github.com>
+overrides:
+  deb:
+    depends:
+      - libgtk-3-0
+      - libsecret-1-0
+  rpm:
+    depends:
+      - gtk3
+      - libsecret
+  archlinux:
+    depends:
+      - gtk3
+      - libsecret

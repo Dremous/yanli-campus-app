@@ -80,7 +80,7 @@ adb install -r dist/烟理校园-1.6.0-安卓.apk
 
 该包使用 Android debug 证书签名，适合自己安装测试；上架应用商店前，按 `docs/07` 配置 `android/key.properties` 后重新构建正式签名包。
 
-1.6.0 的四端安装包可直接从 [v1.6.0 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.6.0) 下载，附 `SHA256SUMS.txt`；Linux 包从 Actions 的 `linux-release` 产物下载。
+1.6.0 的四端安装包可直接从 [v1.6.0 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.6.0) 下载，附 `SHA256SUMS.txt`；Linux 的 zip / deb / rpm / pkg.tar.zst 从 Actions 的 `linux-release`、`linux-packages` 产物下载。
 
 ## 本地运行
 
@@ -125,7 +125,17 @@ flutter build macos --release
 flutter build linux --release        # Ubuntu 需 clang cmake ninja-build libgtk-3-dev libsecret-1-dev
 ```
 
-仓库自带 `.github/workflows/build.yml`。推送 `v*` 标签后，Actions 会编译五端并自动创建同名 GitHub Release；手动触发只产出五端构建产物，不发布 Release。Linux 包为 `bundle/` 目录压缩的 `linux-x64.zip`，解压后运行 `bundle/yanli_campus`。
+仓库自带 `.github/workflows/build.yml`。推送 `v*` 标签后，Actions 会编译五端并自动创建同名 GitHub Release；手动触发只产出五端构建产物，不发布 Release。
+
+Linux 除通用 `linux-x64.zip` 外，还会用 nFPM 生成 `.deb`、`.rpm` 和 Arch Linux 的 `.pkg.tar.zst`：
+
+```bash
+VERSION=1.6.0 RELEASE=20 ARCH=amd64 nfpm package -f packaging/linux/nfpm.yaml -p deb -t build/packages
+VERSION=1.6.0 RELEASE=20 ARCH=amd64 nfpm package -f packaging/linux/nfpm.yaml -p rpm -t build/packages
+VERSION=1.6.0 RELEASE=20 ARCH=amd64 nfpm package -f packaging/linux/nfpm.yaml -p archlinux -t build/packages
+```
+
+安装后从应用菜单启动「烟理校园」，或执行 `yanli-campus`；程序装在 `/opt/yanli-campus`。
 
 ## 安全与限制
 

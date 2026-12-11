@@ -143,10 +143,33 @@ jobs:
           cd build/linux/x64/release
           zip -qr "$GITHUB_WORKSPACE/build/linux-x64.zip" bundle
           unzip -l "$GITHUB_WORKSPACE/build/linux-x64.zip" | head -20
+      - name: Install nFPM
+        run: |
+          curl -fsSL -o /tmp/nfpm.tar.gz https://github.com/goreleaser/nfpm/releases/download/v2.49.1/nfpm_2.49.1_Linux_x86_64.tar.gz
+          sudo tar -xzf /tmp/nfpm.tar.gz -C /usr/local/bin nfpm
+          nfpm --version
+      - name: Build Linux packages
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^version: \([0-9][0-9.]*\)+\([0-9][0-9]*\)$/\1/p' pubspec.yaml)
+          RELEASE=$(sed -n 's/^version: [0-9][0-9.]*+\([0-9][0-9]*\)$/\1/p' pubspec.yaml)
+          test -n "$VERSION"
+          test -n "$RELEASE"
+          mkdir -p build/packages
+          for format in deb rpm archlinux; do
+            VERSION="$VERSION" RELEASE="$RELEASE" ARCH=amd64 \
+              nfpm package -f packaging/linux/nfpm.yaml -p "$format" -t build/packages
+          done
+          ls -lh build/packages
       - uses: actions/upload-artifact@v4
         with:
           name: linux-release
           path: build/linux-x64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: build/packages/*
           if-no-files-found: error
 
   release:
@@ -173,6 +196,9 @@ jobs:
           cp artifacts/macos-app/macos-app.zip "release/yanli-campus-${version}-macos-unsigned.zip"
           cp artifacts/ios-unsigned-app/ios-app.zip "release/yanli-campus-${version}-ios-unsigned.zip"
           cp artifacts/linux-release/linux-x64.zip "release/yanli-campus-${version}-linux-x64.zip"
+          cp artifacts/linux-packages/*.deb "release/yanli-campus-${version}-amd64.deb"
+          cp artifacts/linux-packages/*.rpm "release/yanli-campus-${version}-x86_64.rpm"
+          cp artifacts/linux-packages/*.pkg.tar.zst "release/yanli-campus-${version}-x86_64.pkg.tar.zst"
           (
             cd artifacts/windows-release
             zip -qr "$GITHUB_WORKSPACE/release/yanli-campus-${version}-windows-x64.zip" .
@@ -284,7 +310,10 @@ jobs:
             | Windows | `yanli-campus-${{ steps.assets.outputs.version }}-windows-x64.zip` | 解压后运行 `YanliCampus.exe` |
             | macOS | `yanli-campus-${{ steps.assets.outputs.version }}-macos-unsigned.zip` | 未签名，需自行签名后安装 |
             | iOS | `yanli-campus-${{ steps.assets.outputs.version }}-ios-unsigned.zip` | 未签名，需自行签名后安装 |
-            | Linux x64 | `yanli-campus-${{ steps.assets.outputs.version }}-linux-x64.zip` | 解压后运行 `bundle/yanli_campus`，需 GTK3 与 libsecret |
+            | Linux x64（通用） | `yanli-campus-${{ steps.assets.outputs.version }}-linux-x64.zip` | 解压后运行 `bundle/yanli_campus`，需 GTK3 与 libsecret |
+            | Debian / Ubuntu | `yanli-campus-${{ steps.assets.outputs.version }}-amd64.deb` | `sudo apt install ./yanli-campus-*.deb` |
+            | Fedora / RHEL / openSUSE | `yanli-campus-${{ steps.assets.outputs.version }}-x86_64.rpm` | `sudo dnf install ./yanli-campus-*.rpm` |
+            | Arch Linux | `yanli-campus-${{ steps.assets.outputs.version }}-x86_64.pkg.tar.zst` | `sudo pacman -U ./yanli-campus-*.pkg.tar.zst` |
 
             校验文件：`SHA256SUMS.txt`
           files: release/*
