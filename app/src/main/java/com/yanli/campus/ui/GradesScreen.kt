@@ -260,7 +260,7 @@ private fun GradeCard(record: GradeRecord, modifier: Modifier = Modifier) {
 }
 
 private fun effectiveRecords(records: List<GradeRecord>): List<GradeRecord> {
-    return records.groupBy { it.courseCode.ifBlank { it.courseName } }.map { (_, list) ->
+    return records.groupBy { "${it.termLabel}|${it.courseCode.ifBlank { it.courseName }}" }.map { (_, list) ->
         list.maxByOrNull { (it.score ?: 0.0) * 100 + (it.gradePoint ?: 0.0) } ?: list.first()
     }.sortedWith(compareByDescending<GradeRecord> { it.termLabel }.thenByDescending { it.score ?: 0.0 })
 }

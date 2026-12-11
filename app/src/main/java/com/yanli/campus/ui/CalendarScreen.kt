@@ -18,18 +18,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.yanli.campus.data.AppViewModel
 
 @Composable
@@ -78,14 +82,28 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                 vm.calendarError.isNotBlank() && data == null -> ErrorBlock(vm.calendarError) { vm.refreshCalendar() }
                 data == null -> EmptyBlock("暂无校历数据")
                 data.kind == "image" && data.imageUrl.isNotBlank() -> {
+                    val context = LocalContext.current
+                    val request = remember(data.imageUrl) {
+                        ImageRequest.Builder(context)
+                            .data(data.imageUrl)
+                            .addHeader("Cookie", vm.cookieHeader())
+                            .addHeader("Referer", "https://jwxt.yitsd.edu.cn/")
+                            .build()
+                    }
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
                         AsyncImage(
-                            model = data.imageUrl,
+                            model = request,
                             contentDescription = "校历",
                             modifier = Modifier.fillMaxWidth(),
                             contentScale = ContentScale.FillWidth,
                         )
                     }
+                }
+                data.kind == "file" && data.remoteUrl.isNotBlank() -> {
+                    val context = LocalContext.current
+                    TextButton(onClick = {
+                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(data.remoteUrl))) }
+                    }) { Text("打开校历文件", fontSize = 12.sp) }
                 }
                 data.rows.isEmpty() -> EmptyBlock("校历暂无内容")
                 else -> CalendarTable(data.columns, data.rows, wide)

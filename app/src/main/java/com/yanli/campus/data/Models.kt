@@ -149,7 +149,7 @@ data class ElectricityRoom(
     val account: String,
     val remark: String,
 ) {
-    val locationName: String get() = if (topName.isBlank()) roomNo else "$topName · $roomNo"
+    val locationName: String get() = roomNo
 }
 
 @Serializable
@@ -161,7 +161,7 @@ data class ElectricityBinding(
     val roomNo: String,
     val topName: String,
 ) {
-    val locationName: String get() = if (topName.isBlank()) roomNo else "$topName · $roomNo"
+    val locationName: String get() = roomNo
 }
 
 @Serializable

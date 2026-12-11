@@ -209,7 +209,7 @@ private fun BindingCard(binding: ElectricityBinding, onRebind: () -> Unit) {
                 Text(binding.roomNo, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    listOf(binding.projectName, binding.topName).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "已绑定宿舍" },
+                    binding.projectName.ifBlank { "已绑定宿舍" },
                     fontSize = 10.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,

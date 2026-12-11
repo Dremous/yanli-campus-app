@@ -35,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +64,17 @@ private val navItems = listOf(
 fun HomeScreen(vm: AppViewModel) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val wide = maxWidth >= 900.dp
+        LaunchedEffect(vm.tab, vm.profile) {
+            if (vm.profile?.demo == true) return@LaunchedEffect
+            when (vm.tab) {
+                0 -> if (vm.schedule == null) vm.refreshSchedule()
+                1 -> if (vm.calendar == null) vm.refreshCalendar()
+                2 -> {
+                    if (vm.grades == null) vm.refreshGrades()
+                    if (vm.plan == null) vm.refreshPlan()
+                }
+            }
+        }
         if (wide) {
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 SideRail(vm)

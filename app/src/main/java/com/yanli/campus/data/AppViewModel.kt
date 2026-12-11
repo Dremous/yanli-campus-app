@@ -8,6 +8,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -19,6 +21,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val store = Store(app)
     private val jwxt = JwxtClient(store)
     private val electricity = ElectricityClient()
+    private val jwxtLock = Mutex()
 
     var profile by mutableStateOf<Profile?>(null)
         private set
@@ -105,6 +108,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun cookieHeader(): String = jwxt.cookieHeader()
+
     fun clearToast() { toast = "" }
     fun clearLoginError() { loginError = "" }
     fun clearBindError() { bindError = "" }
@@ -116,7 +121,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             loggingIn = true
             loginError = ""
             try {
-                val p = jwxt.login(username.trim(), password)
+                val p = jwxtLock.withLock { jwxt.login(username.trim(), password) }
                 store.autoLogin = auto
                 store.lastUsername = username.trim()
                 store.profile = p
@@ -176,7 +181,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             loadingSchedule = true
             scheduleError = ""
             try {
-                val data = jwxt.loadSchedule(semesterValue)
+                val data = jwxtLock.withLock { jwxt.loadSchedule(semesterValue) }
                 schedule = data
                 if (data.profile != null && data.profile.xm.isNotBlank()) {
                     profile = data.profile.copy(demo = false)
@@ -199,7 +204,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             loadingCalendar = true
             calendarError = ""
             try {
-                val data = jwxt.loadCalendar(schedule?.currentSemester)
+                val data = jwxtLock.withLock { jwxt.loadCalendar(schedule?.currentSemester) }
                 calendar = data
                 store.calendar = data
                 if (data.warning.isNotBlank() && !silent) toast = data.warning
@@ -218,7 +223,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             loadingGrades = true
             gradesError = ""
             try {
-                val data = jwxt.loadGrades()
+                val data = jwxtLock.withLock { jwxt.loadGrades() }
                 grades = data
                 store.grades = data
             } catch (e: Exception) {
@@ -236,7 +241,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             loadingPlan = true
             planError = ""
             try {
-                val p = jwxt.loadPlan()
+                val p = jwxtLock.withLock { jwxt.loadPlan() }
                 val earned = earnedCredits(grades?.records.orEmpty())
                 plan = p.copy(earnedCredits = if (p.earnedCredits > 0) p.earnedCredits else earned)
                 store.plan = plan

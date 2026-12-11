@@ -32,6 +32,7 @@ private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/53
 class JwxtException(val code: String, message: String) : Exception(message)
 
 class JwxtClient(private val store: Store) {
+    private val cookieLock = Any()
     private val cookies = linkedMapOf<String, String>().apply { putAll(store.cookies) }
 
     private val http = OkHttpClient.Builder()
@@ -40,33 +41,50 @@ class JwxtClient(private val store: Store) {
         .followRedirects(true)
         .cookieJar(object : CookieJar {
             override fun saveFromResponse(url: HttpUrl, cookieList: List<Cookie>) {
-                cookieList.forEach { cookies[it.name] = it.value }
-                store.cookies = cookies
+                synchronized(cookieLock) {
+                    cookieList.forEach { cookies[it.name] = it.value }
+                    store.cookies = cookies.toMap()
+                }
             }
 
-            override fun loadForRequest(url: HttpUrl): List<Cookie> =
+            override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(cookieLock) {
                 cookies.mapNotNull { (k, v) -> Cookie.parse(url, "$k=$v") }
+            }
         })
         .build()
 
-    fun hasSession(): Boolean = cookies.isNotEmpty()
+    fun hasSession(): Boolean = synchronized(cookieLock) { cookies.isNotEmpty() }
+
+    fun cookieHeader(): String = synchronized(cookieLock) {
+        cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+    }
 
     fun clearSession() {
-        cookies.clear()
-        store.cookies = emptyMap()
+        synchronized(cookieLock) {
+            cookies.clear()
+            store.cookies = emptyMap()
+        }
     }
 
     private fun absolute(path: String): String =
         if (path.startsWith("http")) path else JWXT_BASE + if (path.startsWith("/")) path else "/$path"
 
-    private fun request(path: String, method: String = "GET", form: Map<String, String>? = null, referer: String? = null): Response {
+    private fun request(
+        path: String,
+        method: String = "GET",
+        form: Map<String, String>? = null,
+        referer: String? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): Response {
         val builder = Request.Builder()
             .url(absolute(path))
             .header("User-Agent", UA)
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
             .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.6")
         if (referer != null) builder.header("Referer", referer)
-        if (cookies.isNotEmpty()) builder.header("Cookie", cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
+        headers.forEach { (k, v) -> builder.header(k, v) }
+        val cookieText = cookieHeader()
+        if (cookieText.isNotEmpty()) builder.header("Cookie", cookieText)
         if (form != null) {
             val body = FormBody.Builder()
             form.forEach { (k, v) -> body.add(k, v) }
@@ -178,6 +196,10 @@ class JwxtClient(private val store: Store) {
                     "POST",
                     mapOf("xnm" to year, "xqm" to term, "kzlx" to "ck", "xsdm" to "", "kclxdm" to ""),
                     referer = absolute(landing),
+                    headers = mapOf(
+                        "X-Requested-With" to "XMLHttpRequest",
+                        "Accept" to "application/json, text/javascript, */*; q=0.01",
+                    ),
                 ).use { it.textSafe() }
                 parsed = parseScheduleJson(text)
                 if (parsed != null && parsed.courses.isNotEmpty()) break
@@ -207,43 +229,123 @@ class JwxtClient(private val store: Store) {
             "/jwglxt/xtgl/xl_cxXl.html?gnmkdm=N2151&layout=default",
             "/jwglxt/xl/xl_cxXl.html?gnmkdm=N2151&layout=default",
             "/jwglxt/xlxq/xlxq_cxXlxq.html?gnmkdm=N2151&layout=default",
+            "/jwglxt/jxgl/xl_cxXl.html?gnmkdm=N2151&layout=default",
         )
         for (path in candidates) {
-            runCatching {
-                request(path, referer = absolute("/jwglxt/xtgl/index_initMenu.html")).use { res ->
-                    val type = res.header("Content-Type").orEmpty()
-                    if (type.startsWith("image/")) {
-                        return@withContext CalendarData(kind = "image", title = "校历", imageUrl = absolute(path), remoteUrl = absolute(path))
-                    }
-                    val html = res.textSafe()
-                    if (!html.contains("<html", true)) return@runCatching
-                    val doc = Jsoup.parse(html)
-                    val table = doc.select("table").firstOrNull { t ->
-                        t.text().contains("周次") || t.text().contains("星期") || t.text().contains("周历")
-                    }
-                    if (table != null) {
-                        val rows = table.select("tr").map { tr ->
-                            tr.select("td,th").map { it.text().replace('\u00a0', ' ').replace(Regex("\\s+"), " ").trim() }
-                        }.filter { row -> row.any { it.isNotBlank() } }
-                        if (rows.isNotEmpty()) {
-                            val width = rows.maxOf { it.size }
-                            val normalized = rows.map { it + List(width - it.size) { "" } }
-                            return@withContext CalendarData(
-                                kind = "table", title = doc.title().ifBlank { "校历" },
-                                columns = normalized.first(), rows = normalized.drop(1),
-                                termStartDate = store.termStart,
-                            )
-                        }
-                    }
-                    val img = doc.select("img").firstOrNull { it.attr("src").contains("xl", true) || it.attr("src").contains("calendar", true) }
-                    if (img != null) {
-                        val url = img.absUrl("src").ifBlank { absolute(img.attr("src")) }
-                        return@withContext CalendarData(kind = "image", title = doc.title().ifBlank { "校历" }, imageUrl = url, remoteUrl = url)
-                    }
-                }
+            val parsed = runCatching { fetchCalendarPage(path) }.getOrNull()
+            if (parsed != null) {
+                val start = detectTermStart(parsed)
+                return@withContext if (start.isNotBlank()) parsed.copy(termStartDate = start) else parsed
             }
         }
         buildTermCalendar(target)
+    }
+
+    private fun fetchCalendarPage(path: String): CalendarData? {
+        val response = request(
+            path,
+            referer = absolute("/jwglxt/xtgl/index_initMenu.html"),
+            headers = mapOf("Accept" to "text/html,application/xhtml+xml,image/*,*/*;q=0.8"),
+        )
+        return response.use { res ->
+            if (!res.isSuccessful) return@use null
+            val contentType = res.header("Content-Type").orEmpty()
+            if (contentType.startsWith("image/")) {
+                return@use CalendarData(kind = "image", title = "校历", imageUrl = res.request.url.toString(), remoteUrl = res.request.url.toString())
+            }
+            val html = res.textSafe()
+            if (!html.contains("<html", true) && !html.contains("<!doctype", true)) return@use null
+            val doc = Jsoup.parse(html)
+            val title = doc.title().trim().ifBlank { "校历" }
+            if (Regex("系统维护|404|页面不存在|not\\s*found", RegexOption.IGNORE_CASE).containsMatchIn(title)) return@use null
+            val base = res.request.url
+
+            val images = doc.select("img").mapNotNull { img ->
+                val src = img.attr("src").trim()
+                if (src.isBlank() || Regex("logo|icon|arrow|bg|avatar|404|error|nophoto|placeholder|loading|blank", RegexOption.IGNORE_CASE).containsMatchIn(src)) return@mapNotNull null
+                val width = img.attr("width").toIntOrNull() ?: 0
+                val height = img.attr("height").toIntOrNull() ?: 0
+                Triple(src, width * height, img.attr("alt"))
+            }
+            if (images.isNotEmpty()) {
+                val preferred = images.firstOrNull { (src, _, alt) ->
+                    Regex("xl|calendar|校历", RegexOption.IGNORE_CASE).containsMatchIn("$src$alt")
+                } ?: images.maxByOrNull { it.second }
+                if (preferred != null) {
+                    val url = base.resolve(preferred.first)?.toString() ?: absolute(preferred.first)
+                    return@use CalendarData(kind = "image", title = title, imageUrl = url, remoteUrl = url)
+                }
+            }
+
+            val iframe = doc.selectFirst("iframe[src]")?.attr("src").orEmpty()
+            if (iframe.isNotBlank()) {
+                val url = base.resolve(iframe)?.toString() ?: absolute(iframe)
+                return@use CalendarData(kind = "file", title = title, remoteUrl = url)
+            }
+
+            doc.select("a[href]").firstOrNull { a ->
+                val href = a.attr("href")
+                Regex("\\.(pdf|xls|xlsx|doc|docx|png|jpg|jpeg)$", RegexOption.IGNORE_CASE).containsMatchIn(href) &&
+                    Regex("校历|周历|教学|进程").containsMatchIn(a.text() + href)
+            }?.let { a ->
+                val href = a.attr("href")
+                val url = base.resolve(href)?.toString() ?: absolute(href)
+                return@use CalendarData(kind = "file", title = a.text().trim().ifBlank { title }, remoteUrl = url)
+            }
+
+            var best: org.jsoup.nodes.Element? = null
+            var bestScore = 0
+            doc.select("table").forEach { table ->
+                val text = table.text()
+                if (!Regex("周次|星期|周历|月份|日期").containsMatchIn(text)) return@forEach
+                val score = table.select("tr").size * 10 + table.select("td").size
+                if (score > bestScore) {
+                    bestScore = score
+                    best = table
+                }
+            }
+            val table = best ?: return@use null
+            val rows = table.select("tr").map { tr ->
+                tr.select("td,th").map { cell ->
+                    cell.text().replace('\u00a0', ' ').replace(Regex("\\s+"), " ").trim()
+                }
+            }.filter { row -> row.any { it.isNotBlank() } }
+            if (rows.isEmpty()) return@use null
+            val width = rows.maxOf { it.size }
+            val normalized = rows.map { it + List(width - it.size) { "" } }
+            val firstText = normalized.first().joinToString(" ")
+            val hasHeader = Regex("周次|星期|日期|月份|周").containsMatchIn(firstText) &&
+                !Regex("\\d{4}[-/年]").containsMatchIn(firstText.take(20))
+            val columns = if (hasHeader) {
+                normalized.first().mapIndexed { i, v -> v.ifBlank { "第${i + 1}列" } }
+            } else {
+                List(width) { i -> "第${i + 1}列" }
+            }
+            val body = if (hasHeader) normalized.drop(1) else normalized
+            if (body.isEmpty()) return@use null
+            CalendarData(kind = "table", title = title, columns = columns, rows = body)
+        }
+    }
+
+    private fun detectTermStart(calendar: CalendarData): String {
+        if (calendar.kind != "table" || calendar.rows.isEmpty()) return ""
+        val dates = mutableListOf<LocalDate>()
+        calendar.rows.forEach { row ->
+            row.forEach { cell ->
+                parseDate(cell)?.let(dates::add)
+                Regex("(\\d{1,2})/(\\d{1,2})").find(cell)?.let { m ->
+                    val month = m.groupValues[1].toIntOrNull() ?: return@let
+                    val day = m.groupValues[2].toIntOrNull() ?: return@let
+                    val year = calendar.termStartDate.take(4).toIntOrNull() ?: LocalDate.now().year
+                    runCatching { LocalDate.of(year, month, day) }.getOrNull()?.let(dates::add)
+                }
+            }
+        }
+        if (dates.isEmpty()) return ""
+        val today = LocalDate.now()
+        val best = dates.filter { !it.isAfter(today) && java.time.temporal.ChronoUnit.DAYS.between(it, today) / 7 + 1 in 1..30 }
+            .minOrNull()
+        return (best ?: dates.minOrNull())?.toString().orEmpty()
     }
 
     suspend fun loadGrades(): GradeData = withContext(Dispatchers.IO) {
@@ -262,6 +364,10 @@ class JwxtClient(private val store: Store) {
                     "queryModel.currentPage" to "$pageNo", "queryModel.showCount" to "100",
                 ),
                 referer = absolute(pagePath),
+                headers = mapOf(
+                    "X-Requested-With" to "XMLHttpRequest",
+                    "Accept" to "application/json, text/javascript, */*; q=0.01",
+                ),
             ).use { it.textSafe() }
             val obj = runCatching { JSONObject(text) }.getOrNull()
                 ?: throw JwxtException("GRADE_PARSE", "成绩接口返回的不是有效数据")
@@ -298,6 +404,7 @@ class JwxtClient(private val store: Store) {
         val html = request(
             "/jwglxt/xsxy/xsxyqk_cxXsxyqkIndex.html?gnmkdm=N105515&layout=default",
             referer = absolute("/jwglxt/xtgl/index_initMenu.html"),
+            headers = mapOf("X-Requested-With" to "XMLHttpRequest", "Accept" to "text/html, */*; q=0.01"),
         ).use { it.textSafe() }
         if (html.contains("login_slogin") || html.contains("用户登录")) throw JwxtException("PLAN_PAGE", "学业情况页面无法访问，登录可能已失效")
         val root = Regex("<li[^>]*fxfyqjd_id=[\"']\\s*[\"'][^>]*>[\\s\\S]{0,2500}?yqzdxf=[\"']([\\d.]+)[\"']").find(html)?.groupValues?.get(1)?.toDoubleOrNull()
