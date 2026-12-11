@@ -6,7 +6,7 @@
 
 - 分支：`android-compose`
 - 根目录为纯 Android Gradle 工程，不再包含 Flutter 代码。
-- 包名保持 `com.yanli.campus`，版本 `1.6.8 (28)`，可与现有 Android 版覆盖安装（签名一致时）。
+- 包名保持 `com.yanli.campus`，版本 `1.6.9 (29)`，可与现有 Android 版覆盖安装（签名一致时）。
 
 ## 已迁移功能
 
