@@ -76,17 +76,37 @@ object DemoData {
     }
 
     fun calendar(): CalendarData {
-        val start = LocalDate.parse("2026-09-21")
+        val start = LocalDate.parse("2026-08-31")
         val fmt = DateTimeFormatter.ofPattern("MM/dd")
-        val rows = (1..20).map { week ->
-            val from = start.plusWeeks((week - 1).toLong())
-            val to = from.plusDays(6)
-            listOf("第${week}周", "${from.format(fmt)} - ${to.format(fmt)}", if (week == 12) "本周" else "")
+        val holidays = listOf(
+            Triple("中秋节假期", LocalDate.of(2026, 9, 25), LocalDate.of(2026, 9, 27)),
+            Triple("国庆节假期", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 7)),
+            Triple("元旦假期", LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 1)),
+        )
+        val holidayDates = mutableListOf<String>()
+        holidays.forEach { (_, from, to) ->
+            var day = from
+            while (!day.isAfter(to)) {
+                holidayDates += day.format(fmt)
+                day = day.plusDays(1)
+            }
+        }
+        val rows = (1..21).map { week ->
+            val monday = start.plusWeeks((week - 1).toLong())
+            val sunday = monday.plusDays(6)
+            val days = (0..6).map { monday.plusDays(it.toLong()).format(fmt) }
+            val notes = mutableListOf<String>()
+            if (week == 1) notes += "开学"
+            holidays.forEach { (name, from, to) ->
+                if (!to.isBefore(monday) && !from.isAfter(sunday)) notes += name
+            }
+            if (week == 21) notes += "寒假 2027-01-26 起"
+            listOf("第${week}周") + days + listOf(notes.joinToString("；"))
         }
         return CalendarData(
-            kind = "table", title = "2026-2027学年第一学期校历",
-            columns = listOf("周次", "日期", "备注"), rows = rows,
-            termStartDate = "2026-09-21",
+            kind = "table", title = "2026-2027学年第一学期教学周历",
+            columns = listOf("周次", "周一", "周二", "周三", "周四", "周五", "周六", "周日", "备注"),
+            rows = rows, termStartDate = "2026-08-31", holidayDates = holidayDates,
         )
     }
 

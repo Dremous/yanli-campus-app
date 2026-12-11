@@ -2,6 +2,7 @@ package com.yanli.campus.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -69,8 +71,9 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
     else selectedSemester?.label?.takeIf { it.isNotBlank() } ?: "教学日历"
     val refresh: () -> Unit = { vm.refreshCalendar(semester = selectedSemester) }
 
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        Modifier.fillMaxWidth().widthIn(max = 1040.dp).verticalScroll(rememberScrollState())
             .padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 20.dp),
     ) {
         PageHeader(
@@ -135,10 +138,11 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                     data.kind == "image" && data.imageUrl.isNotBlank() -> ImageCard(vm, data)
                     data.kind == "file" && data.remoteUrl.isNotBlank() -> FileCard(data)
                     data.rows.isEmpty() && data.officialUrl.isBlank() -> CampusCard { EmptyBlock("校历暂无内容") }
-                    else -> TableCard(data, currentWeek)
+                    else -> TableCard(data, currentWeek, wide)
                 }
             }
         }
+    }
     }
 }
 
@@ -183,7 +187,7 @@ private fun CalendarErrorBanner(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun TableCard(data: CalendarData, currentWeek: Int) {
+private fun TableCard(data: CalendarData, currentWeek: Int, wide: Boolean) {
     val vacationRows = data.rows.filter(::isVacationRow)
     CampusCard(padding = 0) {
         Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)) {
@@ -200,10 +204,6 @@ private fun TableCard(data: CalendarData, currentWeek: Int) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 )
             }
-            if (data.warning.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(data.warning, fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
             if (data.holidayDates.isNotEmpty() || vacationRows.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -219,45 +219,54 @@ private fun TableCard(data: CalendarData, currentWeek: Int) {
             }
         }
 
-        CalendarTable(data, currentWeek)
-
-        if (data.officialUrl.isNotBlank()) {
-            val context = LocalContext.current
-            TextButton(
-                onClick = {
-                    val url = data.officialUrl
-                    runCatching {
-                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                    }
-                },
-                modifier = Modifier.padding(start = 8.dp, bottom = 2.dp),
-            ) { Text("打开教务处官方校历", fontSize = 12.sp) }
-        }
+        CalendarTable(data, currentWeek, wide)
+        Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun CalendarTable(data: CalendarData, currentWeek: Int) {
+private fun CalendarTable(data: CalendarData, currentWeek: Int, wide: Boolean) {
     if (data.columns.isEmpty() || data.rows.isEmpty()) {
         Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
             Text("校历暂无内容", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
     }
-    Column(Modifier.fillMaxWidth()) {
+    if (wide) {
+        Column(Modifier.fillMaxWidth()) { CalendarTableBody(data, currentWeek, Modifier.fillMaxWidth()) }
+    } else {
+        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            CalendarTableBody(data, currentWeek, Modifier.width(760.dp))
+        }
+    }
+}
+
+/** 周次窄、每天等宽、备注放宽，与主线 DataTable 的列宽观感一致。 */
+private fun columnWeight(columns: Int, index: Int): Float = when {
+    index == 0 -> 0.75f
+    index == columns - 1 -> 1.9f
+    else -> 1f
+}
+
+@Composable
+private fun CalendarTableBody(data: CalendarData, currentWeek: Int, modifier: Modifier) {
+    val columns = data.columns.size
+    Column(modifier) {
         Row(
             Modifier.fillMaxWidth()
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.06f))
                 .padding(vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             data.columns.forEachIndexed { i, column ->
                 Text(
                     column,
-                    modifier = Modifier.weight(if (i == 0) 0.8f else 1.6f).padding(horizontal = 12.dp),
+                    modifier = Modifier.weight(columnWeight(columns, i)).padding(horizontal = 8.dp),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                     textAlign = if (i == 0) TextAlign.Center else TextAlign.Start,
+                    maxLines = 1,
                 )
             }
         }
@@ -283,9 +292,9 @@ private fun CalendarTable(data: CalendarData, currentWeek: Int) {
                         current && c == 0 -> MaterialTheme.colorScheme.primary
                         else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                     }
-                    val weight = if (c == 0) 0.8f else 1.6f
+                    val weight = columnWeight(columns, c)
                     if (holiday) {
-                        Box(Modifier.weight(weight).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.weight(weight).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
                             Box(
                                 Modifier.clip(RoundedCornerShape(5.dp))
                                     .background(HolidayPill.copy(alpha = 0.72f))
@@ -296,13 +305,12 @@ private fun CalendarTable(data: CalendarData, currentWeek: Int) {
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = color,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                    maxLines = 1,
                                 )
                             }
                         }
                     } else {
-                        Box(Modifier.weight(weight).padding(horizontal = 12.dp)) {
+                        Box(Modifier.weight(weight).padding(horizontal = 8.dp)) {
                             Text(
                                 cell,
                                 fontSize = 12.5.sp,

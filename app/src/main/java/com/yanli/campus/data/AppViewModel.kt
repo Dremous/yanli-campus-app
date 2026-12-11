@@ -95,7 +95,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         profile = store.profile
         schedule = store.schedule
-        calendar = store.calendar
+        // 旧版本的 3 列周历缓存直接丢弃，避免升级后仍显示旧布局。
+        calendar = store.calendar?.takeIf { it.kind != "table" || it.columns.size >= 9 }
         grades = store.grades
         plan = store.plan
         if (profile != null) {

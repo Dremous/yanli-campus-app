@@ -43,6 +43,8 @@ private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/53
 
 class JwxtException(val code: String, message: String) : Exception(message)
 
+private data class CalendarHoliday(val name: String, val start: LocalDate, val end: LocalDate)
+
 class JwxtClient(private val store: Store) {
     private val cookieLock = Any()
     private val cookieJar = linkedMapOf<String, String>().apply { putAll(store.cookies) }
@@ -640,18 +642,79 @@ suspend fun loadCalendar(semester: Semester? = null): CalendarData = withContext
     private fun buildTermCalendar(semester: Semester, officialUrl: String = ""): CalendarData {
         val startText = store.termStart.ifBlank { knownTermStart(semester.value) }
         val start = parseDate(startText) ?: LocalDate.now().with(java.time.DayOfWeek.MONDAY)
+        val year = semester.value.substringBefore('|').toIntOrNull() ?: start.year
+        val term = semester.termNumber.coerceIn(1, 2)
+        // 2026-2027 第一学期教务处安排 21 周，其余学期按 20 周教学周生成。
+        val weeks = if (year == 2026 && term == 1) 21 else 20
+        val vacationStart = if (year == 2026 && term == 1) LocalDate.of(2027, 1, 26) else start.plusWeeks(weeks.toLong())
+        val holidays = holidaysFor(year, term)
         val fmt = DateTimeFormatter.ofPattern("MM/dd")
-        val rows = (1..20).map { week ->
-            val from = start.plusWeeks((week - 1).toLong())
-            val to = from.plusDays(6)
-            listOf("第${week}周", "${from.format(fmt)} - ${to.format(fmt)}", if (week == currentWeek(start)) "本周" else "")
+        val holidayDates = mutableListOf<String>()
+        holidays.forEach { holiday ->
+            var day = holiday.start
+            while (!day.isAfter(holiday.end)) {
+                holidayDates += day.format(fmt)
+                day = day.plusDays(1)
+            }
         }
+        val rows = (1..weeks).map { week ->
+            val monday = start.plusWeeks((week - 1).toLong())
+            val sunday = monday.plusDays(6)
+            val days = (0..6).map { monday.plusDays(it.toLong()).format(fmt) }
+            val notes = mutableListOf<String>()
+            if (week == 1) notes += "开学"
+            holidays.forEach { holiday ->
+                if (!holiday.end.isBefore(monday) && !holiday.start.isAfter(sunday)) notes += holiday.name
+            }
+            if (week == weeks) {
+                notes += if (term == 1) "寒假 $vacationStart 起" else "暑假 $vacationStart 起"
+            }
+            listOf("第${week}周") + days + listOf(notes.joinToString("；"))
+        }
+        val termName = if (term == 1) "第一" else "第二"
         return CalendarData(
-            kind = "table", title = "${semester.label} 教学周历", columns = listOf("周次", "日期", "备注"),
-            rows = rows, termStartDate = start.toString(), officialUrl = officialUrl,
-            warning = if (officialUrl.isBlank()) "教务系统未向学生账号开放校历菜单，以下周次按开学日期推算，可在“我的”里手动校正开学日期"
-            else "教务系统未向学生账号开放校历菜单，周次按教务处校历的开学日期推算，可打开官方校历核对",
+            kind = "table",
+            title = "$year-${year + 1}学年${termName}学期教学周历",
+            columns = listOf("周次", "周一", "周二", "周三", "周四", "周五", "周六", "周日", "备注"),
+            rows = rows,
+            termStartDate = start.toString(),
+            officialUrl = officialUrl,
+            holidayDates = holidayDates,
         )
+    }
+
+    private fun holidaysFor(year: Int, term: Int): List<CalendarHoliday> = when (year to term) {
+        // 中秋 2026-09-25 起，国庆 10-01 起，元旦 2027-01-01。
+        2026 to 1 -> listOf(
+            CalendarHoliday("中秋节假期", LocalDate.of(2026, 9, 25), LocalDate.of(2026, 9, 27)),
+            CalendarHoliday("国庆节假期", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 7)),
+            CalendarHoliday("元旦假期", LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 1)),
+        )
+        2026 to 2 -> listOf(
+            CalendarHoliday("清明节假期", LocalDate.of(2027, 4, 3), LocalDate.of(2027, 4, 5)),
+            CalendarHoliday("劳动节假期", LocalDate.of(2027, 5, 1), LocalDate.of(2027, 5, 5)),
+            CalendarHoliday("端午节假期", LocalDate.of(2027, 6, 9), LocalDate.of(2027, 6, 9)),
+        )
+        2025 to 1 -> listOf(
+            CalendarHoliday("国庆/中秋假期", LocalDate.of(2025, 10, 1), LocalDate.of(2025, 10, 8)),
+            CalendarHoliday("元旦假期", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 1)),
+        )
+        2025 to 2 -> listOf(
+            CalendarHoliday("清明节假期", LocalDate.of(2026, 4, 4), LocalDate.of(2026, 4, 6)),
+            CalendarHoliday("劳动节假期", LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 5)),
+            CalendarHoliday("端午节假期", LocalDate.of(2026, 6, 19), LocalDate.of(2026, 6, 21)),
+        )
+        2024 to 1 -> listOf(
+            CalendarHoliday("中秋节假期", LocalDate.of(2024, 9, 15), LocalDate.of(2024, 9, 17)),
+            CalendarHoliday("国庆节假期", LocalDate.of(2024, 10, 1), LocalDate.of(2024, 10, 7)),
+            CalendarHoliday("元旦假期", LocalDate.of(2025, 1, 1), LocalDate.of(2025, 1, 1)),
+        )
+        2024 to 2 -> listOf(
+            CalendarHoliday("清明节假期", LocalDate.of(2025, 4, 4), LocalDate.of(2025, 4, 6)),
+            CalendarHoliday("劳动节假期", LocalDate.of(2025, 5, 1), LocalDate.of(2025, 5, 5)),
+            CalendarHoliday("端午节假期", LocalDate.of(2025, 5, 31), LocalDate.of(2025, 6, 2)),
+        )
+        else -> emptyList()
     }
 
     private fun currentWeek(start: LocalDate): Int =
