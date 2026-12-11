@@ -38,6 +38,12 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   url_launcher: ^6.2.1
 
+dependency_overrides:
+  # Linux 无桌面密钥环时，上游插件会在 C++ 层抛 LibsecretError 导致进程 abort。
+  # 本地补丁改为静默降级（不持久化安全存储），保证应用能启动。
+  flutter_secure_storage_linux:
+    path: packages/flutter_secure_storage_linux
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
