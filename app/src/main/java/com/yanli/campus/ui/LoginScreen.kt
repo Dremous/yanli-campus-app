@@ -113,8 +113,8 @@ fun LoginScreen(vm: AppViewModel) {
             Spacer(Modifier.height(28.dp))
 
             CampusCard(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 430.dp),
-                padding = 24,
+                modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+                padding = 26,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Text("登录教务系统", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
