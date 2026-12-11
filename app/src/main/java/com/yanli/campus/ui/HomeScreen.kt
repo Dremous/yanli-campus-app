@@ -152,7 +152,7 @@ private fun SideRail(vm: AppViewModel) {
             Column(
                 Modifier.weight(1f).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceEvenly,
+                verticalArrangement = Arrangement.Top,
             ) {
                 navItems.forEachIndexed { index, item ->
                     val selected = vm.tab == index

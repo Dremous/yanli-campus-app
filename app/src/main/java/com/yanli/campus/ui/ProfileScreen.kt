@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -72,12 +73,17 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
     val passed = records.count { it.passed }
 
     PageContainer(modifier = modifier, wide = wide, maxWidth = 760.dp) {
-        PageHeader(
-            title = "我的",
-            subtitle = "个人信息、缓存与安全设置",
-            demo = vm.isDemo,
-            onRefresh = null,
-        )
+        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.Top) {
+            Text(
+                "我的",
+                modifier = Modifier.weight(1f),
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.W800,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            if (vm.isDemo) DemoBadge()
+        }
 
         CampusCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -85,7 +91,7 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(profile.displayName.ifBlank { "未命名" }, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text(profile.displayName.ifBlank { "未命名" }, fontSize = 20.sp, fontWeight = FontWeight.W700)
                         if (vm.isDemo) {
                             Spacer(Modifier.width(8.dp))
                             Badge("演示", MaterialTheme.colorScheme.tertiary)
@@ -100,6 +106,12 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Icon(
+                    Icons.Outlined.VerifiedUser,
+                    null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                    modifier = Modifier.size(22.dp),
+                )
             }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

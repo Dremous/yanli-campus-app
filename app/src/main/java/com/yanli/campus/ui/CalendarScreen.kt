@@ -2,6 +2,7 @@ package com.yanli.campus.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -31,6 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -72,59 +75,84 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
     val refresh: () -> Unit = { vm.refreshCalendar(semester = selectedSemester) }
 
     PageContainer(modifier = modifier, wide = wide, maxWidth = 1040.dp) {
-        PageHeader(
-            title = "校历",
-            subtitle = subtitle,
-            demo = vm.isDemo,
-            loading = vm.loadingCalendar,
-            onRefresh = if (vm.isDemo) null else refresh,
-        )
-
-        if (semesters.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.widthIn(max = 320.dp)) {
-                    FilterChip(
-                        selected = true,
-                        onClick = { menuOpen = true },
-                        label = {
-                            Text(
-                                semesterText(selectedSemester?.label.orEmpty(), 14),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        leadingIcon = { Icon(Icons.Outlined.School, null, modifier = Modifier.size(17.dp)) },
-                        trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, modifier = Modifier.size(18.dp)) },
-                        shape = MaterialTheme.shapes.small,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ),
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "校历",
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.W800,
+                        color = MaterialTheme.colorScheme.onBackground,
                     )
-                    DropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                        modifier = Modifier.heightIn(max = 320.dp),
-                    ) {
-                        semesters.forEach { sem ->
-                            DropdownMenuItem(
-                                text = { Text(sem.label, fontSize = 13.sp) },
-                                onClick = {
-                                    menuOpen = false
-                                    selectedSemester = sem
-                                    vm.refreshCalendar(semester = sem)
-                                },
-                            )
+                    if (vm.isDemo) {
+                        Spacer(Modifier.width(8.dp))
+                        DemoBadge()
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    subtitle,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (semesters.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.School, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Box(Modifier.weight(1f)) {
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                    .clickable { menuOpen = true }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    semesterText(selectedSemester?.label.orEmpty(), 20),
+                                    modifier = Modifier.weight(1f),
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Icon(Icons.Outlined.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            }
+                            DropdownMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false },
+                                modifier = Modifier.widthIn(min = 220.dp, max = 360.dp).heightIn(max = 320.dp),
+                            ) {
+                                semesters.forEach { sem ->
+                                    DropdownMenuItem(
+                                        text = { Text(sem.label, fontSize = 13.sp) },
+                                        onClick = {
+                                            menuOpen = false
+                                            selectedSemester = sem
+                                            vm.refreshCalendar(semester = sem)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        if (vm.loadingCalendar) {
+                            Spacer(Modifier.width(8.dp))
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                         }
                     }
                 }
-                Spacer(Modifier.width(10.dp))
-                if (vm.loadingCalendar) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             }
-            Spacer(Modifier.height(12.dp))
+            if (!vm.isDemo) {
+                IconButton(onClick = refresh, enabled = !vm.loadingCalendar) {
+                    Icon(Icons.Outlined.Refresh, "刷新", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
 
         when {
