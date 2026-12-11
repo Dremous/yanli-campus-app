@@ -118,48 +118,52 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
 
 @Composable
 private fun CalendarTable(columns: List<String>, rows: List<List<String>>, wide: Boolean) {
-    val scroll = rememberScrollState()
-    val tableWidth = if (wide) null else 620.dp
-    Box(Modifier.fillMaxWidth().horizontalScroll(scroll)) {
-        Column(
-            Modifier.then(if (tableWidth != null) Modifier.width(tableWidth) else Modifier.fillMaxWidth())
-                .clip(RoundedCornerShape(10.dp)),
-        ) {
-            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 10.dp)) {
-                columns.forEachIndexed { i, col ->
+    if (wide) {
+        CalendarTableContent(columns, rows, Modifier.fillMaxWidth())
+    } else {
+        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            CalendarTableContent(columns, rows, Modifier.width(620.dp))
+        }
+    }
+}
+
+@Composable
+private fun CalendarTableContent(columns: List<String>, rows: List<List<String>>, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(10.dp))) {
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 10.dp)) {
+            columns.forEachIndexed { i, col ->
+                Text(
+                    col,
+                    modifier = Modifier.weight(if (i == 0) 1f else 2f).padding(horizontal = 10.dp),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = if (i == 0) TextAlign.Center else TextAlign.Start,
+                )
+            }
+        }
+        rows.forEachIndexed { index, row ->
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(if (index % 2 == 0) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                    .padding(vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (i in columns.indices) {
+                    val value = row.getOrElse(i) { "" }
                     Text(
-                        col,
+                        value,
                         modifier = Modifier.weight(if (i == 0) 1f else 2f).padding(horizontal = 10.dp),
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (value.contains("本周")) SeedBlue else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (value.contains("本周")) FontWeight.Medium else FontWeight.Normal,
                         textAlign = if (i == 0) TextAlign.Center else TextAlign.Start,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            rows.forEachIndexed { index, row ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .background(if (index % 2 == 0) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                        .padding(vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    for (i in columns.indices) {
-                        val value = row.getOrElse(i) { "" }
-                        Text(
-                            value,
-                            modifier = Modifier.weight(if (i == 0) 1f else 2f).padding(horizontal = 10.dp),
-                            fontSize = 11.sp,
-                            color = if (value.contains("本周")) SeedBlue else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (value.contains("本周")) FontWeight.Medium else FontWeight.Normal,
-                            textAlign = if (i == 0) TextAlign.Center else TextAlign.Start,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (index != rows.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-            }
+            if (index != rows.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
         }
     }
 }

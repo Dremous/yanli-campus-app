@@ -372,7 +372,8 @@ class JwxtClient(private val store: Store) {
             val obj = runCatching { JSONObject(text) }.getOrNull()
                 ?: throw JwxtException("GRADE_PARSE", "成绩接口返回的不是有效数据")
             val items = obj.optJSONArray("items") ?: obj.optJSONArray("rows") ?: JSONArray()
-            total = obj.optInt("totalResult", items.length())
+            val pageTotal = obj.optString("totalResult").toIntOrNull() ?: items.length()
+            if (pageTotal > total) total = pageTotal
             for (i in 0 until items.length()) {
                 val item = items.optJSONObject(i) ?: continue
                 val name = item.optText("kcmc")
@@ -394,7 +395,8 @@ class JwxtClient(private val store: Store) {
                     degreeCourse = item.optText("sfxwkc") == "是", invalid = item.optText("cjsfzf") == "是",
                 )
             }
-            if (items.length() == 0 || all.size >= total) break
+            if (items.length() == 0) break
+            if (total > 0 && all.size >= total) break
         }
         val unique = all.distinctBy { it.key }
         GradeData(records = unique, totalCount = maxOf(total, unique.size), fetchedAt = System.currentTimeMillis())

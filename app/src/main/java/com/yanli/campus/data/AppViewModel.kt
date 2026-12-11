@@ -207,6 +207,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val data = jwxtLock.withLock { jwxt.loadCalendar(schedule?.currentSemester) }
                 calendar = data
                 store.calendar = data
+                val current = schedule
+                if (current != null && current.termStartDate.isBlank() && data.termStartDate.isNotBlank()) {
+                    schedule = current.copy(
+                        termStartDate = data.termStartDate,
+                        currentWeek = weekOfTerm(parseDate(data.termStartDate) ?: LocalDate.now()),
+                    )
+                }
                 if (data.warning.isNotBlank() && !silent) toast = data.warning
             } catch (e: Exception) {
                 calendarError = e.message ?: "校历加载失败"

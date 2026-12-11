@@ -167,72 +167,79 @@ fun ScheduleScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
 
 @Composable
 private fun CourseGrid(data: ScheduleData, week: Int, wide: Boolean) {
+    if (wide) {
+        CourseGridBody(data, week, wide, Modifier.fillMaxWidth())
+    } else {
+        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            CourseGridBody(data, week, wide, Modifier.width(680.dp))
+        }
+    }
+}
+
+@Composable
+private fun CourseGridBody(data: ScheduleData, week: Int, wide: Boolean, modifier: Modifier) {
     val courses = data.courses.filter { it.visibleInWeek(week) }
     val sections = if (data.sections.isEmpty()) (1..8).map { com.yanli.campus.data.Section(it, "第${it}节") } else data.sections
     val days = if (data.days.size == 7) data.days else listOf("一", "二", "三", "四", "五", "六", "日")
         .mapIndexed { i, d -> com.yanli.campus.data.DayInfo(i + 1, "星期$d", "周$d") }
-    val gridWidth = if (wide) null else 680.dp
-    val scroll = rememberScrollState()
 
-    Box(Modifier.fillMaxWidth().horizontalScroll(scroll)) {
-        BoxWithConstraints(Modifier.then(if (gridWidth != null) Modifier.width(gridWidth) else Modifier.fillMaxWidth())) {
-            val totalWidth = if (gridWidth != null) gridWidth else maxWidth
-            val timeWidth = 48.dp
-            val dayWidth = (totalWidth - timeWidth) / 7
-            val cellHeight = if (wide) 76.dp else 66.dp
-            val headerHeight = 38.dp
-            val outline = MaterialTheme.colorScheme.outline
-            val rowCount = sections.size
+    BoxWithConstraints(modifier) {
+        val totalWidth = maxWidth
+        val timeWidth = 48.dp
+        val dayWidth = (totalWidth - timeWidth) / 7
+        val cellHeight = if (wide) 76.dp else 66.dp
+        val headerHeight = 38.dp
+        val outline = MaterialTheme.colorScheme.outline
+        val rowCount = sections.size
 
-            Column {
-                Row(Modifier.fillMaxWidth().height(headerHeight)) {
-                    Spacer(Modifier.width(timeWidth))
-                    days.forEach { day ->
-                        Box(Modifier.width(dayWidth).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                            Text(
-                                day.short,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
+        Column {
+            Row(Modifier.fillMaxWidth().height(headerHeight)) {
+                Spacer(Modifier.width(timeWidth))
+                days.forEach { day ->
+                    Box(Modifier.width(dayWidth).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        Text(
+                            day.short,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(cellHeight * rowCount)) {
+                Column(Modifier.width(timeWidth).fillMaxHeight()) {
+                    sections.forEach { section ->
+                        Column(
+                            Modifier.fillMaxWidth().height(cellHeight),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text("第${section.index}节", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val times = sectionTimes.getOrNull(section.index - 1)
+                            if (times != null) {
+                                Text(times.first, fontSize = 7.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
+                                Text(times.second, fontSize = 7.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
+                            }
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().height(cellHeight * rowCount)) {
-                    Column(Modifier.width(timeWidth).fillMaxHeight()) {
-                        sections.forEach { section ->
-                            Column(
-                                Modifier.fillMaxWidth().height(cellHeight),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Text("第${section.index}节", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                val times = sectionTimes.getOrNull(section.index - 1)
-                                if (times != null) {
-                                    Text(times.first, fontSize = 7.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
-                                    Text(times.second, fontSize = 7.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
-                                }
-                            }
-                        }
-                    }
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight().background(outline.copy(alpha = 0.035f)),
-                    ) {
-                        GridLines(rowCount, cellHeight, outline)
-                        courses.forEach { course ->
-                            val index = course.day.coerceIn(1, 7) - 1
-                            val start = course.startSection.coerceAtLeast(1)
-                            val span = course.endSection.coerceAtLeast(start) - start + 1
-                            if (start <= rowCount) {
-                                CourseBlock(
-                                    course = course,
-                                    width = dayWidth,
-                                    height = cellHeight * span,
-                                    x = dayWidth * index,
-                                    y = cellHeight * (start - 1),
-                                    wide = wide,
-                                )
-                            }
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().background(outline.copy(alpha = 0.035f)),
+                ) {
+                    GridLines(rowCount, cellHeight, outline)
+                    courses.forEach { course ->
+                        val index = course.day.coerceIn(1, 7) - 1
+                        val start = course.startSection.coerceAtLeast(1)
+                        val span = course.endSection.coerceAtLeast(start) - start + 1
+                        if (start <= rowCount) {
+                            CourseBlock(
+                                course = course,
+                                width = dayWidth,
+                                height = cellHeight * span,
+                                x = dayWidth * index,
+                                y = cellHeight * (start - 1),
+                                wide = wide,
+                            )
                         }
                     }
                 }
