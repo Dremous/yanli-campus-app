@@ -1,5 +1,15 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.yanli.campus.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yanli.campus.R
@@ -186,11 +197,33 @@ private fun SideRail(vm: AppViewModel) {
 @Composable
 private fun ScreenHost(vm: AppViewModel, wide: Boolean) {
     val modifier = Modifier.fillMaxSize()
-    when (vm.tab) {
-        0 -> ScheduleScreen(vm, wide, modifier)
-        1 -> CalendarScreen(vm, wide, modifier)
-        2 -> GradesScreen(vm, wide, modifier)
-        3 -> ElectricityScreen(vm, wide, modifier)
-        else -> ProfileScreen(vm, wide, modifier)
+    val motion = MaterialTheme.motionScheme
+    val spatial = motion.defaultSpatialSpec<IntOffset>()
+    val effects = motion.defaultEffectsSpec<Float>()
+    AnimatedContent(
+        targetState = vm.tab,
+        modifier = modifier,
+        transitionSpec = {
+            val forward = targetState > initialState
+            val enter = if (forward) 1 else -1
+            (
+                slideInHorizontally(animationSpec = spatial) { width -> width / 14 * enter } +
+                    fadeIn(animationSpec = effects) +
+                    scaleIn(animationSpec = spatial, initialScale = 0.97f)
+                ) togetherWith (
+                slideOutHorizontally(animationSpec = spatial) { width -> -width / 20 * enter } +
+                    fadeOut(animationSpec = effects) +
+                    scaleOut(animationSpec = spatial, targetScale = 0.99f)
+                )
+        },
+        label = "tab-content",
+    ) { tab ->
+        when (tab) {
+            0 -> ScheduleScreen(vm, wide, modifier)
+            1 -> CalendarScreen(vm, wide, modifier)
+            2 -> GradesScreen(vm, wide, modifier)
+            3 -> ElectricityScreen(vm, wide, modifier)
+            else -> ProfileScreen(vm, wide, modifier)
+        }
     }
 }

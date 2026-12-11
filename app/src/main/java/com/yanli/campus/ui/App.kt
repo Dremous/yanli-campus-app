@@ -1,6 +1,14 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.yanli.campus.ui
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +28,25 @@ fun CampusApp(vm: AppViewModel) {
             vm.clearToast()
         }
     }
+    val motion = MaterialTheme.motionScheme
+    val spatial = motion.defaultSpatialSpec<Float>()
+    val effects = motion.defaultEffectsSpec<Float>()
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (vm.profile == null) LoginScreen(vm) else HomeScreen(vm)
+        AnimatedContent(
+            targetState = vm.profile != null,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                (
+                    fadeIn(animationSpec = effects) +
+                        scaleIn(animationSpec = spatial, initialScale = 0.94f)
+                    ) togetherWith (
+                    fadeOut(animationSpec = effects) +
+                        scaleOut(animationSpec = spatial, targetScale = 1.02f)
+                    )
+            },
+            label = "auth-content",
+        ) { loggedIn ->
+            if (loggedIn) HomeScreen(vm) else LoginScreen(vm)
+        }
     }
 }

@@ -1,5 +1,13 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.yanli.campus.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -52,6 +60,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
@@ -215,7 +224,28 @@ fun ScheduleScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                 }
                 data == null -> EmptyBlock("暂无课表数据，请下拉刷新")
                 data.courses.isEmpty() -> EmptyBlock(data.warning.ifBlank { "本学期没有排课记录" })
-                else -> CourseGrid(data, selectedWeek, wide)
+                else -> {
+                    val motion = MaterialTheme.motionScheme
+                    val spatial = motion.defaultSpatialSpec<IntOffset>()
+                    val effects = motion.defaultEffectsSpec<Float>()
+                    AnimatedContent(
+                        targetState = selectedWeek,
+                        transitionSpec = {
+                            val forward = targetState > initialState
+                            val enter = if (forward) 1 else -1
+                            (
+                                slideInHorizontally(animationSpec = spatial) { width -> width / 10 * enter } +
+                                    fadeIn(animationSpec = effects)
+                                ) togetherWith (
+                                slideOutHorizontally(animationSpec = spatial) { width -> -width / 14 * enter } +
+                                    fadeOut(animationSpec = effects)
+                                )
+                        },
+                        label = "week-content",
+                    ) { week ->
+                        CourseGrid(data, week, wide)
+                    }
+                }
             }
         }
         if (vm.scheduleError.isNotBlank() && data != null) {
