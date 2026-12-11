@@ -65,7 +65,7 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
             if (data?.warning?.isNotBlank() == true) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    data.warning,
+                    data?.warning.orEmpty(),
                     fontSize = 10.5.sp,
                     color = WarnOrange,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))

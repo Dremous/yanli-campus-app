@@ -165,8 +165,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (profile?.demo == true) return
         refreshSchedule(silent = silent)
         refreshCalendar(silent = silent)
-        refreshGrades(silent = silent)
-        refreshPlan(silent = silent)
+        refreshGrades()
+        refreshPlan()
     }
 
     fun refreshSchedule(semesterValue: String? = null, silent: Boolean = false) {

@@ -23,7 +23,7 @@ private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
 class ElectricityException(val code: String, message: String, val statusCode: Int? = null) : Exception(message) {
     val sessionInvalid: Boolean
-        get() = statusCode == 401 || code == "401" || message.contains("登录") || message.contains("认证失败") || message.contains("令牌")
+        get() = statusCode == 401 || code == "401" || message.orEmpty().contains("登录") || message.orEmpty().contains("认证失败") || message.orEmpty().contains("令牌")
 }
 
 class ElectricityClient {

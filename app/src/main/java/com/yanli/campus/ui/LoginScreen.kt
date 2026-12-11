@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -94,7 +95,7 @@ fun LoginScreen(vm: AppViewModel) {
             )
             Spacer(Modifier.height(26.dp))
 
-            CampusCard(modifier = Modifier.width(430.dp), padding = 24) {
+            CampusCard(modifier = Modifier.fillMaxWidth().widthIn(max = 430.dp), padding = 24) {
                 Text("登录教务系统", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 Text("使用学校统一身份账号登录", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
