@@ -48,6 +48,7 @@ class ElectricityClient {
         val body = JSONObject().put("param", room.remark).toString()
         val data = request("/app/saveToken", body).opt("data")
         val token = when (data) {
+            null -> ""
             is String -> data.trim()
             is JSONObject -> data.optString("token").trim()
             else -> data?.toString()?.trim().orEmpty()
@@ -156,6 +157,7 @@ class ElectricityClient {
             val circuitsRaw = o.opt("circuitContent")
             val circuits = mutableListOf<String>()
             val array = when (circuitsRaw) {
+                null -> null
                 is JSONArray -> circuitsRaw
                 is String -> runCatching { JSONArray(circuitsRaw) }.getOrNull()
                 else -> null

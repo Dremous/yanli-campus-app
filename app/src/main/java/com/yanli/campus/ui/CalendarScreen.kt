@@ -66,10 +66,10 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
                 }
                 Badge(if (data?.kind == "image") "校历图片" else "教学周历", SeedBlue)
             }
-            if (data?.warning?.isNotBlank() == true) {
+            if (data != null && data.warning.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    data?.warning.orEmpty(),
+                    data.warning,
                     fontSize = 10.5.sp,
                     color = WarnOrange,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))

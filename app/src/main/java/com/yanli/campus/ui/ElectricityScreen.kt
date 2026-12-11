@@ -26,7 +26,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.HomeWork
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Button
@@ -167,7 +167,7 @@ fun ElectricityScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modi
             Spacer(Modifier.height(2.dp))
             CampusCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(Icons.Outlined.OpenInNew, MaterialTheme.colorScheme.onSurfaceVariant, 34)
+                    IconBadge(Icons.AutoMirrored.Outlined.OpenInNew, MaterialTheme.colorScheme.onSurfaceVariant, 34)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("充值说明", fontSize = 12.sp, fontWeight = FontWeight.Medium)

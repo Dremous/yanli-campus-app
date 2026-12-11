@@ -23,7 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,7 +54,7 @@ private data class NavItem(val label: String, val icon: ImageVector)
 
 private val navItems = listOf(
     NavItem("课表", Icons.Outlined.CalendarMonth),
-    NavItem("校历", Icons.Outlined.EventNote),
+    NavItem("校历", Icons.AutoMirrored.Outlined.EventNote),
     NavItem("成绩", Icons.Outlined.BarChart),
     NavItem("电费", Icons.Outlined.Bolt),
     NavItem("我的", Icons.Outlined.PersonOutline),

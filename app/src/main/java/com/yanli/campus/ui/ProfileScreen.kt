@@ -25,7 +25,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -187,7 +187,7 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
             shape = RoundedCornerShape(13.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed),
         ) {
-            Icon(Icons.Outlined.Logout, null, modifier = Modifier.size(17.dp))
+            Icon(Icons.AutoMirrored.Outlined.Logout, null, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(6.dp))
             Text(if (vm.isDemo) "退出演示" else "退出登录", fontSize = 13.sp)
         }

@@ -33,35 +33,35 @@ class JwxtException(val code: String, message: String) : Exception(message)
 
 class JwxtClient(private val store: Store) {
     private val cookieLock = Any()
-    private val cookies = linkedMapOf<String, String>().apply { putAll(store.cookies) }
+    private val cookieJar = linkedMapOf<String, String>().apply { putAll(store.cookies) }
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .followRedirects(true)
         .cookieJar(object : CookieJar {
-            override fun saveFromResponse(url: HttpUrl, cookieList: List<Cookie>) {
+            override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
                 synchronized(cookieLock) {
-                    cookieList.forEach { cookies[it.name] = it.value }
-                    store.cookies = cookies.toMap()
+                    cookies.forEach { cookieJar[it.name] = it.value }
+                    store.cookies = cookieJar.toMap()
                 }
             }
 
             override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(cookieLock) {
-                cookies.mapNotNull { (k, v) -> Cookie.parse(url, "$k=$v") }
+                cookieJar.mapNotNull { (k, v) -> Cookie.parse(url, "$k=$v") }
             }
         })
         .build()
 
-    fun hasSession(): Boolean = synchronized(cookieLock) { cookies.isNotEmpty() }
+    fun hasSession(): Boolean = synchronized(cookieLock) { cookieJar.isNotEmpty() }
 
     fun cookieHeader(): String = synchronized(cookieLock) {
-        cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+        cookieJar.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
     fun clearSession() {
         synchronized(cookieLock) {
-            cookies.clear()
+            cookieJar.clear()
             store.cookies = emptyMap()
         }
     }
@@ -99,7 +99,7 @@ class JwxtClient(private val store: Store) {
 
     suspend fun login(username: String, password: String): Profile = withContext(Dispatchers.IO) {
         if (username.isBlank() || password.isBlank()) throw JwxtException("EMPTY_CREDENTIALS", "请输入学号和密码")
-        cookies.clear()
+        cookieJar.clear()
         store.cookies = emptyMap()
         val loginPath = "/jwglxt/xtgl/login_slogin.html"
         val page = request(loginPath).use { it.textSafe() }
