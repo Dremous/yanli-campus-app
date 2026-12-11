@@ -116,6 +116,10 @@ class JwxtClient(private val store: Store) {
         val pkText = request(
             "/jwglxt/xtgl/login_getPublicKey.html?time=${System.currentTimeMillis()}",
             referer = absolute(loginPath),
+            headers = mapOf(
+                "X-Requested-With" to "XMLHttpRequest",
+                "Accept" to "application/json, text/javascript, */*; q=0.01",
+            ),
         ).use { it.textSafe() }
         val pk = runCatching { JSONObject(pkText) }.getOrNull()
             ?: throw JwxtException("NO_PUBLIC_KEY", "获取登录公钥失败，教务系统可能已改版")
@@ -127,7 +131,13 @@ class JwxtClient(private val store: Store) {
             put("csrftoken", csrf)
             put("language", hidden["language"] ?: "zh_CN")
         }
-        val text = request(loginPath, "POST", payload, referer = absolute(loginPath)).use { it.textSafe() }
+        val text = request(
+            loginPath,
+            "POST",
+            payload,
+            referer = absolute(loginPath),
+            headers = mapOf("Origin" to JWXT_BASE),
+        ).use { it.textSafe() }
         val tips = Jsoup.parse(text).selectFirst("#tips")?.text()?.trim().orEmpty()
         val both = text + tips
         if (Regex("用户名或密码错误|密码错误|用户名不存在|用户不存在|账号不存在|密码不正确").containsMatchIn(both)) {
@@ -145,6 +155,10 @@ class JwxtClient(private val store: Store) {
             request(
                 "/jwglxt/xtgl/index_initMenu.html",
                 referer = absolute("/jwglxt/xtgl/index.html"),
+                headers = mapOf(
+                    "X-Requested-With" to "XMLHttpRequest",
+                    "Accept" to "application/json, text/javascript, */*; q=0.01",
+                ),
             ).use { res ->
                 val body = res.textSafe()
                 res.isSuccessful && body.isNotBlank() && !body.contains("login_slogin") && !body.contains("用户登录")
@@ -157,7 +171,14 @@ class JwxtClient(private val store: Store) {
         var xm = ""
         listOf("/jwglxt/xtgl/index_initMenu.html", "/jwglxt/xtgl/index.html").forEach { path ->
             runCatching {
-                val text = request(path, referer = absolute("/jwglxt/xtgl/index.html")).use { it.textSafe() }
+                val text = request(
+                    path,
+                    referer = absolute("/jwglxt/xtgl/index.html"),
+                    headers = mapOf(
+                        "X-Requested-With" to "XMLHttpRequest",
+                        "Accept" to "text/html, */*; q=0.01",
+                    ),
+                ).use { it.textSafe() }
                 if (xm.isBlank()) {
                     Regex("<span[^>]*id=\"xm\"[^>]*>([^<]{2,20})</span>").find(text)?.groupValues?.get(1)?.let { xm = it.trim() }
                         ?: Regex("姓\\s*名[：:]\\s*([\\u4e00-\\u9fa5·]{2,8})").find(text)?.groupValues?.get(1)?.let { xm = it.trim() }
