@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +63,7 @@ fun GradesScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier)
     val earned = records.filter { it.passed }.sumOf { it.credits }
     val passed = records.count { it.passed }
     val terms = records.map { it.termLabel }.filter { it.isNotBlank() }.distinct()
-    var filter by remember { mutableStateOf("全部") }
+    var filter by rememberSaveable { mutableStateOf("全部") }
     val visible = if (filter == "全部") records else records.filter { it.termLabel == filter }
     val plan = vm.plan
     val required = plan?.totalCredits ?: 0.0

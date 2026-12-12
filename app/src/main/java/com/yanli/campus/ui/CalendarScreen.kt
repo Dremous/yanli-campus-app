@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +69,7 @@ fun CalendarScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifie
     var selectedSemester by remember(schedule?.currentSemester?.value) {
         mutableStateOf(schedule?.currentSemester)
     }
-    var menuOpen by remember { mutableStateOf(false) }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
     val currentWeek = schedule?.currentWeek ?: 0
     val subtitle = if (currentWeek > 0) "当前第 $currentWeek 周 · 教学日历"
     else selectedSemester?.label?.let { semesterText(it, 16) } ?: "教学日历"

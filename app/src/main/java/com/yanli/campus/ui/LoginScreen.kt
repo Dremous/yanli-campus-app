@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -45,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,9 +67,9 @@ import com.yanli.campus.data.AppViewModel
 
 @Composable
 fun LoginScreen(vm: AppViewModel) {
-    var username by remember { mutableStateOf(vm.store.lastUsername) }
+    var username by rememberSaveable { mutableStateOf(vm.store.lastUsername) }
     var password by remember { mutableStateOf("") }
-    var auto by remember { mutableStateOf(vm.autoLogin) }
+    var auto by rememberSaveable { mutableStateOf(vm.autoLogin) }
     var showPassword by remember { mutableStateOf(false) }
 
     val backgroundBrush = Brush.linearGradient(
@@ -81,8 +83,9 @@ fun LoginScreen(vm: AppViewModel) {
 
         Column(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 36.dp),
+                .padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -112,7 +115,6 @@ fun LoginScreen(vm: AppViewModel) {
             CampusCard(
                 modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
                 padding = 22,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Text("登录教务系统", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))

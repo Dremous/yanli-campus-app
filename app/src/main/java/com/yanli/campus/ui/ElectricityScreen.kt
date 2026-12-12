@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +69,7 @@ import com.yanli.campus.data.ELECTRICITY_OFFICIAL
 @Composable
 fun ElectricityScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var showBind by remember { mutableStateOf(false) }
+    var showBind by rememberSaveable { mutableStateOf(false) }
     val total = vm.meters.sumOf { it.balance }
 
     PageContainer(modifier = modifier, wide = wide) {
@@ -156,7 +157,7 @@ fun ElectricityScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modi
                 vm.electricityLoading && vm.meters.isEmpty() -> CampusCard { LoadingBlock("正在读取电费…") }
                 vm.electricityError.isNotBlank() && vm.meters.isEmpty() -> CampusCard { ErrorBlock(vm.electricityError) { vm.refreshElectricity() } }
                 vm.meters.isEmpty() -> CampusCard { EmptyBlock("该宿舍暂无表计数据") }
-                else -> MeterGrid(vm.meters, wide) { meter ->
+                else -> MeterGrid(vm.meters) { meter ->
                     val url = "$ELECTRICITY_OFFICIAL?roomNo=${Uri.encode(meter.roomNo)}&meterId=${Uri.encode(meter.meterId)}"
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 }
@@ -220,22 +221,10 @@ private fun BindingCard(binding: ElectricityBinding, onRebind: () -> Unit) {
 }
 
 @Composable
-private fun MeterGrid(meters: List<ElectricityMeter>, wide: Boolean, onRecharge: (ElectricityMeter) -> Unit) {
-    if (!wide) {
-        meters.forEach { meter ->
-            MeterCard(meter) { onRecharge(meter) }
-            Spacer(Modifier.height(12.dp))
-        }
-    } else {
-        meters.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                row.forEach { meter ->
-                    Box(Modifier.weight(1f)) { MeterCard(meter) { onRecharge(meter) } }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(12.dp))
-        }
+private fun MeterGrid(meters: List<ElectricityMeter>, onRecharge: (ElectricityMeter) -> Unit) {
+    meters.forEach { meter ->
+        MeterCard(meter) { onRecharge(meter) }
+        Spacer(Modifier.height(12.dp))
     }
 }
 
