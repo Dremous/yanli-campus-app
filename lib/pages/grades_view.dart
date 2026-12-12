@@ -44,7 +44,6 @@ class _GradesViewState extends State<GradesView> {
   Widget build(BuildContext context) {
     final data = widget.data;
     final scheme = Theme.of(context).colorScheme;
-    final theme = Theme.of(context);
 
     return SafeArea(
       child: RefreshIndicator(
