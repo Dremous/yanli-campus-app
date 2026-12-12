@@ -25,9 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PlayCircleOutline
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
@@ -116,8 +116,7 @@ fun LoginScreen(vm: AppViewModel) {
                 modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
                 padding = 22,
             ) {
-                Text("登录教务系统", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(4.dp))
+                Text("登录教务系统", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.W700)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "密码只在本机加密后提交，不保存密码。开启自动登录后仅加密保存教务会话、学号姓名与本地缓存。",
@@ -131,7 +130,7 @@ fun LoginScreen(vm: AppViewModel) {
                     onValueChange = { username = it; vm.clearLoginError() },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("学号", style = MaterialTheme.typography.bodyMedium) },
-                    leadingIcon = { Icon(Icons.Outlined.Person, null, modifier = Modifier.size(20.dp)) },
+                    leadingIcon = { Icon(Icons.Outlined.Badge, null, modifier = Modifier.size(20.dp)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     textStyle = MaterialTheme.typography.bodyLarge,

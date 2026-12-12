@@ -1,5 +1,6 @@
 package com.yanli.campus.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,11 +55,11 @@ import com.yanli.campus.data.AppViewModel
 @Composable
 fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier) {
     val profile = vm.profile ?: return
-    var showTermDialog by remember { mutableStateOf(false) }
-    var showLogoutDialog by remember { mutableStateOf(false) }
-    var showClearCacheDialog by remember { mutableStateOf(false) }
-    var showPrivacyDialog by remember { mutableStateOf(false) }
-    var showInfoDialog by remember { mutableStateOf(false) }
+    var showTermDialog by rememberSaveable { mutableStateOf(false) }
+    var showLogoutDialog by rememberSaveable { mutableStateOf(false) }
+    var showClearCacheDialog by rememberSaveable { mutableStateOf(false) }
+    var showPrivacyDialog by rememberSaveable { mutableStateOf(false) }
+    var showInfoDialog by rememberSaveable { mutableStateOf(false) }
 
     PageContainer(modifier = modifier, wide = wide, maxWidth = 760.dp) {
         Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.Top) {
@@ -122,7 +124,7 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
             SettingRow(
                 Icons.Outlined.CalendarMonth,
                 "开学第一周",
-                vm.termStart.ifBlank { "未设置，将按校历自动推算" },
+                vm.termStart.ifBlank { "未设置，将按校历自动推算" } + if (vm.termStart.isBlank()) "" else "（周一）",
             ) { showTermDialog = true }
             HorizontalDividerSoft()
             SettingRow(
@@ -142,7 +144,7 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
             SettingRow(
                 Icons.Outlined.Info,
                 "版本",
-                "v${AppViewModel.APP_VERSION}",
+                AppViewModel.APP_VERSION,
                 showChevron = false,
             ) {}
             HorizontalDividerSoft()
@@ -162,6 +164,7 @@ fun ProfileScreen(vm: AppViewModel, wide: Boolean, modifier: Modifier = Modifier
             onClick = { showLogoutDialog = true },
             modifier = Modifier.fillMaxWidth().height(48.dp),
             shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
         ) {
             Icon(Icons.AutoMirrored.Outlined.Logout, null, modifier = Modifier.size(18.dp))
