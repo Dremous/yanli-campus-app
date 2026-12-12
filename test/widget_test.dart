@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yanli_campus/app.dart';
 import 'package:yanli_campus/app_session.dart';
 import 'package:yanli_campus/core/app_theme.dart';
+import 'package:yanli_campus/core/app_version.dart';
 import 'package:yanli_campus/core/update_service.dart';
 import 'package:yanli_campus/jwxt/session_store.dart';
 import 'package:yanli_campus/models/demo_data.dart';
@@ -126,6 +127,6 @@ void main() {
     await tester.tap(find.byIcon(Icons.person_outline));
     await tester.pumpAndSettle();
     expect(find.text('检查更新'), findsOneWidget);
-    expect(find.text('1.6.0'), findsOneWidget);
+    expect(find.text(appVersion), findsOneWidget);
   });
 }
