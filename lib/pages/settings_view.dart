@@ -46,8 +46,11 @@ class SettingsView extends StatelessWidget {
               children: [
                 Text(
                   '我的',
-                  style: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w800),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    height: 1.3,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Card(
@@ -115,7 +118,7 @@ class SettingsView extends StatelessWidget {
                               Text(
                                 demo
                                     ? '演示账号 · 不连接教务系统'
-                                    : '学号 ${profile.xh}${username.isNotEmpty && username != profile.xh ? ' · $username' : ''}',
+                                    : '学号 ${profile.xh}',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: scheme.onSurface.withValues(

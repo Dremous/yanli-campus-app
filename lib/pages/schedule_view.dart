@@ -180,8 +180,11 @@ class _ScheduleViewState extends State<ScheduleView> {
                 children: [
                   Text(
                     '课表',
-                    style: Theme.of(context).textTheme.headlineSmall
-                        ?.copyWith(fontWeight: FontWeight.w800),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      height: 1.3,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   if (data?.demo == true) ...[
                     const SizedBox(width: 8),

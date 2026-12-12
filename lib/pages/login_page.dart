@@ -142,11 +142,12 @@ class _LoginPageState extends State<LoginPage> {
                     Text(
                       '烟理校园',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineMedium
-                          ?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1,
-                          ),
+                      style: const TextStyle(
+                        fontSize: 27,
+                        height: 1.26,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Text(

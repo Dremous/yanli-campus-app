@@ -477,62 +477,88 @@ class _HomePageState extends State<HomePage> {
     ];
 
     if (wide) {
+      final scheme = Theme.of(context).colorScheme;
       return Scaffold(
         body: Row(
           children: [
-            SizedBox(
-              width: 190,
-              child: NavigationRail(
-                selectedIndex: _tab,
-                onDestinationSelected: _selectTab,
-                labelType: NavigationRailLabelType.all,
-                leading: Padding(
-                  padding: const EdgeInsets.only(top: 16, bottom: 8),
+            ColoredBox(
+              color: scheme.surface,
+              child: SafeArea(
+                right: false,
+                child: SizedBox(
+                  width: 190,
                   child: Column(
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.asset(
-                          'assets/app-icon.png',
-                          width: 48,
-                          height: 48,
+                      Expanded(
+                        child: NavigationRail(
+                          selectedIndex: _tab,
+                          onDestinationSelected: _selectTab,
+                          labelType: NavigationRailLabelType.all,
+                          groupAlignment: -1,
+                          leading: Padding(
+                            padding: const EdgeInsets.only(top: 16, bottom: 8),
+                            child: Column(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Image.asset(
+                                    'assets/app-icon.png',
+                                    width: 48,
+                                    height: 48,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  '烟理校园',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                          destinations: const [
+                            NavigationRailDestination(
+                              icon: Icon(Icons.grid_view_outlined),
+                              selectedIcon: Icon(Icons.grid_view),
+                              label: Text('课表'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.calendar_month_outlined),
+                              selectedIcon: Icon(Icons.calendar_month),
+                              label: Text('校历'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.bar_chart_outlined),
+                              selectedIcon: Icon(Icons.bar_chart),
+                              label: Text('成绩'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.bolt_outlined),
+                              selectedIcon: Icon(Icons.bolt),
+                              label: Text('电费'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.person_outline),
+                              selectedIcon: Icon(Icons.person),
+                              label: Text('我的'),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        '烟理校园',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          'v$appVersion',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: scheme.onSurfaceVariant.withValues(
+                              alpha: 0.7,
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
-                destinations: const [
-                  NavigationRailDestination(
-                    icon: Icon(Icons.grid_view_outlined),
-                    selectedIcon: Icon(Icons.grid_view),
-                    label: Text('课表'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.calendar_month_outlined),
-                    selectedIcon: Icon(Icons.calendar_month),
-                    label: Text('校历'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.bar_chart_outlined),
-                    selectedIcon: Icon(Icons.bar_chart),
-                    label: Text('成绩'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.bolt_outlined),
-                    selectedIcon: Icon(Icons.bolt),
-                    label: Text('电费'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.person_outline),
-                    selectedIcon: Icon(Icons.person),
-                    label: Text('我的'),
-                  ),
-                ],
               ),
             ),
             const VerticalDivider(width: 1),

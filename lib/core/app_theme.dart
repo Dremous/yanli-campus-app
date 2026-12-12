@@ -87,6 +87,25 @@ ThemeData buildTheme(Brightness brightness) {
         ),
       ),
     ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: dark ? const Color(0xFF10131A) : const Color(0xFFFBF8FE),
+      indicatorColor: scheme.secondaryContainer,
+      selectedIconTheme: IconThemeData(color: scheme.primary, size: 22),
+      unselectedIconTheme: IconThemeData(
+        color: scheme.onSurfaceVariant,
+        size: 22,
+      ),
+      selectedLabelTextStyle: TextStyle(
+        fontSize: 12,
+        color: scheme.onSurface,
+        fontWeight: FontWeight.w500,
+      ),
+      unselectedLabelTextStyle: TextStyle(
+        fontSize: 12,
+        color: scheme.onSurfaceVariant,
+        fontWeight: FontWeight.w500,
+      ),
+    ),
     dividerTheme: DividerThemeData(
       color: scheme.outlineVariant.withValues(alpha: 0.4),
       space: 1,

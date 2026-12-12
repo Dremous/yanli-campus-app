@@ -69,8 +69,11 @@ class _GradesViewState extends State<GradesView> {
                               children: [
                                 Text(
                                   '成绩',
-                                  style: theme.textTheme.headlineSmall
-                                      ?.copyWith(fontWeight: FontWeight.w800),
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    height: 1.3,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                                 if (data?.demo == true) ...[
                                   const SizedBox(width: 8),

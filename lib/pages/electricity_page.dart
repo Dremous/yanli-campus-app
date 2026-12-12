@@ -300,6 +300,26 @@ class _ElectricityPageState extends State<ElectricityPage>
 
   @override
   Widget build(BuildContext context) {
+    final content = _loadingBinding
+        ? const Center(child: CircularProgressIndicator())
+        : widget.demo
+        ? _buildDemo()
+        : _binding == null
+        ? _buildSetup()
+        : _buildDashboard();
+
+    if (widget.embedded) {
+      return SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1040),
+            child: content,
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: !widget.embedded,
@@ -330,50 +350,106 @@ class _ElectricityPageState extends State<ElectricityPage>
             ),
         ],
       ),
-      body: SafeArea(
-        child: _loadingBinding
-            ? const Center(child: CircularProgressIndicator())
-            : widget.demo
-            ? _buildDemo()
-            : _binding == null
-            ? _buildSetup()
-            : _buildDashboard(),
+      body: SafeArea(child: content),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '空调电费',
+                  style: TextStyle(
+                    fontSize: 20,
+                    height: 1.3,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '宿舍水电余额与充值',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: scheme.onSurface.withValues(alpha: 0.55),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_binding != null)
+            IconButton(
+              tooltip: '刷新余额',
+              onPressed: _loadingMeters ? null : () => _loadMeters(),
+              icon: _loadingMeters
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+            ),
+        ],
       ),
     );
   }
 
   Widget _buildDemo() {
     final scheme = Theme.of(context).colorScheme;
+    final card = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.bolt_outlined, size: 42, color: scheme.primary),
+            const SizedBox(height: 12),
+            const Text(
+              '演示模式暂不连接电费系统',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '退出演示账号后，可在“电费”标签绑定宿舍并查询空调电费。',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                height: 1.6,
+                color: scheme.onSurface.withValues(alpha: 0.62),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (widget.embedded) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+        children: [
+          _header(context),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: card,
+            ),
+          ),
+        ],
+      );
+    }
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.bolt_outlined, size: 42, color: scheme.primary),
-                  const SizedBox(height: 12),
-                  const Text(
-                    '演示模式暂不连接电费系统',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '退出演示账号后，可在“电费”标签绑定宿舍并查询空调电费。',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      height: 1.6,
-                      color: scheme.onSurface.withValues(alpha: 0.62),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          child: card,
         ),
       ),
     );
@@ -382,8 +458,14 @@ class _ElectricityPageState extends State<ElectricityPage>
   Widget _buildSetup() {
     final scheme = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 32),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        18,
+        20,
+        widget.embedded ? 28 : 32,
+      ),
       children: [
+        if (widget.embedded) _header(context),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
@@ -561,8 +643,14 @@ class _ElectricityPageState extends State<ElectricityPage>
       onRefresh: () => _loadMeters(),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 32),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          18,
+          20,
+          widget.embedded ? 28 : 32,
+        ),
         children: [
+          if (widget.embedded) _header(context),
           Card(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
