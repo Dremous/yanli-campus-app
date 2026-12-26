@@ -33,7 +33,7 @@ void main() {
         req.response.headers.contentType = ContentType.html;
         req.response.write(_gradePage);
       } else if (req.uri.path.endsWith('cjcx_cxXsgrcj.html')) {
-        posts.add(await utf8.decoder.bind(req).join());
+        posts.add('${req.uri} ${await utf8.decoder.bind(req).join()}');
         req.response.headers.contentType = ContentType.json;
         req.response.write(_gradeJson([_sampleItem]));
       }
@@ -65,7 +65,7 @@ void main() {
         req.response.write(_gradePage);
       } else if (req.uri.path.endsWith('cjcx_cxXsgrcj.html')) {
         final body = await utf8.decoder.bind(req).join();
-        posts.add(body);
+        posts.add('${req.uri} $body');
         req.response.headers.contentType = ContentType.json;
         req.response.write(
           posts.length == 1
