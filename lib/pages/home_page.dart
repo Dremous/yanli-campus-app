@@ -223,8 +223,16 @@ class _HomePageState extends State<HomePage> {
   /// 学业规划里的毕业总学分：直接读教务「学生学业情况」的培养方案。
   Future<GraduationRequirement?> _loadGraduationRequirement() async {
     if (widget.session.demo) return null;
-    await widget.session.ensureLoggedIn();
-    return widget.session.loadGraduationRequirement();
+    try {
+      await widget.session.ensureLoggedIn();
+      return await widget.session.loadGraduationRequirement();
+    } on JwxtException catch (e) {
+      if (e.code == 'SESSION_EXPIRED') {
+        await _handleSessionExpired();
+        return null;
+      }
+      rethrow;
+    }
   }
 
   void _selectTab(int index) {
@@ -232,6 +240,12 @@ class _HomePageState extends State<HomePage> {
       _tab = index;
       if (index == 3) _electricityStarted = true;
     });
+    if (index == 2 &&
+        !widget.session.demo &&
+        _grades == null &&
+        !_loadingGrades) {
+      _loadGrades();
+    }
   }
 
   void _openProfile() {

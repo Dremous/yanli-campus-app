@@ -66,6 +66,7 @@ class _LoginPageState extends State<LoginPage> {
       await ProfileStore.saveIdentity(username: username, profile: profile);
       if (_remember) {
         await SessionStore.saveCookies(client.exportCookies());
+        client.onCookiesChanged = SessionStore.saveCookiesLater;
       } else {
         await SessionStore.clearCookies();
       }

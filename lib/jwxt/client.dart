@@ -44,6 +44,9 @@ class JwxtClient {
   final Map<String, String> _cookies = {};
   static const _timeout = Duration(seconds: 25);
 
+  /// Cookie 发生变化时回调（用于把轮换后的会话写回本地存储）。
+  void Function(Map<String, String> cookies)? onCookiesChanged;
+
   Uri absolute(String pathOrUrl) {
     if (RegExp(r'^https?://', caseSensitive: false).hasMatch(pathOrUrl)) {
       return Uri.parse(pathOrUrl);
@@ -70,6 +73,7 @@ class JwxtClient {
   }
 
   void _storeCookies(HttpClientResponse res) {
+    var changed = false;
     res.headers.forEach((name, values) {
       if (name.toLowerCase() != 'set-cookie') return;
       for (final raw in values) {
@@ -80,12 +84,31 @@ class JwxtClient {
         final value = pair.substring(idx + 1).trim();
         if (key.isEmpty) continue;
         if (value.isEmpty || value == 'deleted' || value == 'expired') {
-          _cookies.remove(key);
-        } else {
+          if (_cookies.remove(key) != null) changed = true;
+        } else if (_cookies[key] != value) {
           _cookies[key] = value;
+          changed = true;
         }
       }
     });
+    if (changed) onCookiesChanged?.call(exportCookies());
+  }
+
+  /// 判断响应是否已被重定向到登录页或返回“登录已失效”状态。
+  bool isLoginResponse(JwxtResponse res) {
+    if (res.statusCode == 901 || res.statusCode == 401) return true;
+    final path = res.uri.path.toLowerCase();
+    if (path.contains('login_slogin')) return true;
+    final type = (res.contentType ?? '').toLowerCase();
+    if (type.startsWith('image/') ||
+        type.startsWith('application/pdf') ||
+        res.bytes.length > 65536) {
+      return false;
+    }
+    final text = res.text;
+    final head = text.length > 4096 ? text.substring(0, 4096) : text;
+    return head.contains('id="loginForm"') ||
+        (head.contains('csrftoken') && head.contains('login_slogin'));
   }
 
   Future<JwxtResponse> request(
@@ -324,6 +347,7 @@ class JwxtClient {
         'Accept': 'application/json, text/javascript, */*; q=0.01',
       },
     );
+    if (isLoginResponse(res)) return false;
     if (res.statusCode != 200) return false;
     if (RegExp(r'login_slogin|用户登录').hasMatch(res.uri.toString())) return false;
     final text = res.text.trim();

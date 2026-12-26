@@ -46,7 +46,9 @@ class _AuthGateState extends State<AuthGate> {
       return;
     }
 
-    final client = JwxtClient()..importCookies(cookies);
+    final client = JwxtClient()
+      ..importCookies(cookies)
+      ..onCookiesChanged = SessionStore.saveCookiesLater;
     final session = AppSession(
       profile: localProfile.profile,
       client: client,

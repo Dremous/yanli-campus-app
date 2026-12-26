@@ -23,6 +23,15 @@ const calendarCandidates = [
   '/jwglxt/jxgl/xl_cxXl.html?gnmkdm=N2151&layout=default',
 ];
 
+const _sessionExpiredMessage = '登录状态已失效，请重新登录';
+
+Never _sessionExpired() =>
+    throw JwxtException('SESSION_EXPIRED', _sessionExpiredMessage);
+
+void _ensureSession(JwxtClient client, JwxtResponse res) {
+  if (client.isLoginResponse(res)) _sessionExpired();
+}
+
 Element? _closestForm(Element el) {
   Node? p = el.parent;
   while (p != null) {
@@ -51,6 +60,9 @@ Future<ScheduleData> loadSchedule(
     );
     if (v9 != null) return v9;
     tried.add('V9 个人课表接口未返回可用数据');
+  } on JwxtException catch (e) {
+    if (e.code == 'SESSION_EXPIRED') rethrow;
+    tried.add('V9 个人课表接口：$e');
   } catch (e) {
     tried.add('V9 个人课表接口：$e');
   }
@@ -60,6 +72,7 @@ Future<ScheduleData> loadSchedule(
       path,
       referer: client.absolute('/jwglxt/xtgl/index_initMenu.html').toString(),
     );
+    _ensureSession(client, res);
     if (res.statusCode != 200) {
       tried.add('$path -> HTTP ${res.statusCode}');
       continue;
@@ -104,6 +117,7 @@ Future<ScheduleData> loadSchedule(
         res.uri.toString(),
         target.value,
       );
+      if (submitted != null) _ensureSession(client, submitted);
       if (submitted != null &&
           RegExp(r'kbtable|kbgrid_table|kbcontent').hasMatch(submitted.text)) {
         pageHtml = submitted.text;
@@ -116,6 +130,7 @@ Future<ScheduleData> loadSchedule(
         res.uri.toString(),
         fallback,
       );
+      if (submitted != null) _ensureSession(client, submitted);
       if (submitted != null &&
           RegExp(r'kbtable|kbgrid_table|kbcontent').hasMatch(submitted.text)) {
         pageHtml = submitted.text;
@@ -176,6 +191,7 @@ Future<ScheduleData?> _loadScheduleV9(
     landing,
     referer: client.absolute('/jwglxt/xtgl/index_initMenu.html').toString(),
   );
+  _ensureSession(client, res);
   if (res.statusCode != 200) return null;
 
   final doc = html_parser.parse(res.text);
@@ -237,6 +253,7 @@ Future<ScheduleData?> _loadScheduleV9(
           'Accept': 'application/json, text/javascript, */*; q=0.01',
         },
       );
+      _ensureSession(client, ajax);
       if (ajax.statusCode != 200) continue;
       final candidate = parseScheduleJson(ajax.text);
       if (candidate == null) continue;
@@ -277,6 +294,9 @@ Future<ScheduleData?> _loadScheduleV9(
     try {
       final cal = await fetchCalendar(client, semesterLabel: selected.label);
       termStart = cal.termStartDate;
+    } on JwxtException catch (e) {
+      if (e.code == 'SESSION_EXPIRED') rethrow;
+      termStart = '';
     } catch (_) {
       termStart = '';
     }
@@ -431,6 +451,7 @@ Future<List<String>> discoverCalendarPaths(JwxtClient client) async {
         'Accept': 'application/json, text/javascript, */*; q=0.01',
       },
     );
+    _ensureSession(client, res);
     final text = res.text.trim();
     if (res.statusCode == 200 &&
         (text.startsWith('{') || text.startsWith('['))) {
@@ -441,6 +462,9 @@ Future<List<String>> discoverCalendarPaths(JwxtClient client) async {
         // 菜单不是合法 JSON，继续尝试 HTML
       }
     }
+  } on JwxtException catch (e) {
+    if (e.code == 'SESSION_EXPIRED') rethrow;
+    // 菜单接口拿不到时继续尝试 HTML 兜底
   } catch (_) {
     // 菜单接口拿不到时继续尝试 HTML 兜底
   }
@@ -454,9 +478,13 @@ Future<List<String>> discoverCalendarPaths(JwxtClient client) async {
           'Accept': 'application/json, text/javascript, */*; q=0.01',
         },
       );
+      _ensureSession(client, res);
       for (final u in _menuCandidatesFromHtml(res.text)) {
         raw.add({'url': u});
       }
+    } on JwxtException catch (e) {
+      if (e.code == 'SESSION_EXPIRED') rethrow;
+      // 菜单拿不到就用候选路径
     } catch (_) {
       // 菜单拿不到就用候选路径
     }
@@ -514,6 +542,7 @@ Future<CalendarData> fetchCalendar(
       tried.add('$path -> $e');
       continue;
     }
+    _ensureSession(client, res);
     if (res.statusCode != 200) {
       tried.add('$path -> HTTP ${res.statusCode}');
       continue;
@@ -804,6 +833,9 @@ List<_CalendarHoliday> _holidaysFor(int year, int term) {
 const gradePagePath =
     '/jwglxt/cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005&layout=default';
 
+const gradeQueryPath =
+    '/jwglxt/cjcx/cjcx_cxXsgrcj.html?doType=query&gnmkdm=N305005';
+
 const academicStatusPath =
     '/jwglxt/xsxy/xsxyqk_cxXsxyqkIndex.html?gnmkdm=N105515&layout=default';
 
@@ -818,11 +850,10 @@ Future<GraduationRequirement> loadGraduationRequirement(
     academicStatusPath,
     referer: client.absolute('/jwglxt/xtgl/index_initMenu.html').toString(),
   );
+  _ensureSession(client, page);
   final text = page.text;
-  if (page.statusCode != 200 ||
-      page.uri.path.contains('login_slogin') ||
-      text.contains('用户登录')) {
-    throw JwxtException('PLAN_PAGE', '学业情况页面无法访问，登录可能已失效，请退出后重新登录');
+  if (page.statusCode != 200 || text.contains('用户登录')) {
+    throw JwxtException('PLAN_PAGE', '学业情况页面无法访问（HTTP ${page.statusCode}），教务系统可能已改版');
   }
   final requirement = parseGraduationRequirement(text);
   if (requirement == null) {
@@ -841,8 +872,12 @@ Future<GradeData> loadGrades(JwxtClient client) async {
     gradePagePath,
     referer: client.absolute('/jwglxt/xtgl/index_initMenu.html').toString(),
   );
+  _ensureSession(client, page);
   if (page.statusCode != 200 || !page.text.contains('cjcx')) {
-    throw JwxtException('GRADE_PAGE', '成绩页面无法访问，登录可能已失效，请退出后重新登录');
+    throw JwxtException(
+      'GRADE_PAGE',
+      '成绩页面无法访问（HTTP ${page.statusCode}），教务系统可能已改版',
+    );
   }
 
   final records = <GradeRecord>[];
@@ -850,33 +885,31 @@ Future<GradeData> loadGrades(JwxtClient client) async {
   var capped = false;
 
   for (var pageNo = 1; pageNo <= 20; pageNo++) {
-    final res = await client.postForm(
-      '/jwglxt/cjcx/cjcx_cxXsgrcj.html?doType=query',
-      {
-        'xnm': '',
-        'xqm': '',
-        'sfzgcj': '',
-        'cxbkjgcj': '',
-        'kcbj': '',
-        'pkey': '',
-        'zd_fzdm': 'N305005-xs',
-        'queryModel.currentPage': '$pageNo',
-        'queryModel.showCount': '100',
-      },
-      referer: page.uri.toString(),
-      headers: {
-        'X-Requested-With': 'XMLHttpRequest',
-        'Accept': 'application/json, text/javascript, */*; q=0.01',
-      },
-    );
-
+    final res = await _postGradeQuery(client, page.uri.toString(), pageNo);
+    _ensureSession(client, res);
     if (res.statusCode != 200) {
       throw JwxtException('GRADE_FETCH', '成绩接口返回 HTTP ${res.statusCode}，请稍后重试');
     }
 
-    final parsed = parseGradesJson(res.text);
+    var parsed = parseGradesJson(res.text);
     if (parsed == null) {
-      throw JwxtException('GRADE_PARSE', '成绩接口返回的不是有效数据，教务系统可能已改版或登录已失效');
+      // 部分教务版本对 showCount 或排序参数敏感，回退到旧版参数再试一次。
+      final fallback = await _postGradeQuery(
+        client,
+        page.uri.toString(),
+        pageNo,
+        showCount: 20,
+        extended: false,
+      );
+      _ensureSession(client, fallback);
+      if (fallback.statusCode == 200) parsed = parseGradesJson(fallback.text);
+      if (parsed == null) {
+        throw JwxtException(
+          'GRADE_PARSE',
+          '成绩接口返回的不是有效数据（HTTP ${res.statusCode}，'
+          '${res.contentType ?? '未知类型'}）：${_responseSnippet(res.text)}',
+        );
+      }
     }
 
     totalCount = parsed.totalCount;
@@ -904,4 +937,44 @@ Future<GradeData> loadGrades(JwxtClient client) async {
         ? '成绩记录较多，已加载 ${unique.length} / $totalCount 条'
         : '',
   );
+}
+
+Future<JwxtResponse> _postGradeQuery(
+  JwxtClient client,
+  String referer,
+  int pageNo, {
+  int showCount = 100,
+  bool extended = true,
+}) {
+  final now = DateTime.now().millisecondsSinceEpoch.toString();
+  return client.postForm(
+    gradeQueryPath,
+    {
+      'xnm': '',
+      'xqm': '',
+      'sfzgcj': '',
+      'cxbkjgcj': '',
+      'kcbj': '',
+      'pkey': '',
+      'zd_fzdm': 'N305005-xs',
+      if (extended) '_search': 'false',
+      if (extended) 'nd': now,
+      'queryModel.currentPage': '$pageNo',
+      'queryModel.showCount': '$showCount',
+      if (extended) 'queryModel.sortName': '',
+      if (extended) 'queryModel.sortOrder': 'asc',
+      if (extended) 'time': now,
+    },
+    referer: referer,
+    headers: {
+      'X-Requested-With': 'XMLHttpRequest',
+      'Accept': 'application/json, text/javascript, */*; q=0.01',
+    },
+  );
+}
+
+String _responseSnippet(String text) {
+  final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (flat.isEmpty) return '空响应';
+  return flat.length > 60 ? '${flat.substring(0, 60)}…' : flat;
 }
