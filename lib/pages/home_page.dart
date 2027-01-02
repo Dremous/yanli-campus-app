@@ -365,6 +365,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _clearLocalData() async {
+    // 演示模式只使用内存数据，不能清除真实账号在本机保存的身份与缓存。
+    if (widget.session.demo) return;
     await _disposeCurrentSession();
     try {
       await ElectricityStore.clear();

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yanli_campus/core/app_theme.dart';
+import 'package:yanli_campus/core/cache_store.dart';
 import 'package:yanli_campus/core/profile_store.dart';
 import 'package:yanli_campus/core/update_service.dart';
 import 'package:yanli_campus/jwxt/client.dart';
@@ -114,5 +115,58 @@ void main() {
     expect(tester.widget<HomePage>(find.byType(HomePage)).session.remember, isFalse);
     expect(await ProfileStore.read(), isNull);
     expect(await SessionStore.readCookies(), isEmpty);
+  });
+
+  testWidgets('取消自动登录会清理此前保存的身份与业务缓存', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    await ProfileStore.saveIdentity(
+      username: '2024001',
+      profile: const Profile(xh: '2024001', xm: '旧同学'),
+    );
+    await ProfileStore.saveTermStart('2026-09-07');
+    await SessionStore.saveCookies({'JSESSIONID': 'old-session'});
+    await CacheStore.saveGrades(
+      '2024001',
+      GradeData(
+        records: const [],
+        totalCount: 0,
+        fetchedAt: DateTime(2027, 1, 2),
+      ),
+    );
+    await CacheStore.saveGrades(
+      '2024999',
+      GradeData(
+        records: const [],
+        totalCount: 0,
+        fetchedAt: DateTime(2027, 1, 2),
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: LoginPage(clientFactory: () => _FakeJwxtClient()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(0), '2024002');
+    await tester.enterText(find.byType(TextField).at(1), 'password');
+    await tester.tap(find.text('自动登录'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '登录'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(await ProfileStore.read(), isNull);
+    expect(await SessionStore.readCookies(), isEmpty);
+    expect(await CacheStore.readGrades('2024001'), isNull);
+    expect(await CacheStore.readGrades('2024999'), isNull);
   });
 }

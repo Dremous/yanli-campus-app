@@ -172,23 +172,25 @@ class SettingsView extends StatelessWidget {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _pickTermStart(context),
                       ),
-                      Divider(
-                        height: 1,
-                        indent: 56,
-                        color: scheme.outlineVariant.withValues(alpha: 0.35),
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.cleaning_services_outlined),
-                        title: const Text('清除本地数据'),
-                        subtitle: Text(
-                          '清除加密保存的学号、姓名、自动登录会话与本地缓存',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: scheme.onSurface.withValues(alpha: 0.55),
-                          ),
+                      if (!demo) ...[
+                        Divider(
+                          height: 1,
+                          indent: 56,
+                          color: scheme.outlineVariant.withValues(alpha: 0.35),
                         ),
-                        onTap: () => _confirmClear(context),
-                      ),
+                        ListTile(
+                          leading: const Icon(Icons.cleaning_services_outlined),
+                          title: const Text('清除本地数据'),
+                          subtitle: Text(
+                            '清除加密保存的学号、姓名、自动登录会话与本地缓存',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: scheme.onSurface.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          onTap: () => _confirmClear(context),
+                        ),
+                      ],
                     ],
                   ),
                 ),

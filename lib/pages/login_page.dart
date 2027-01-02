@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_session.dart';
+import '../core/cache_store.dart';
 import '../core/profile_store.dart';
 import '../core/update_service.dart';
 import '../jwxt/client.dart';
@@ -78,6 +79,8 @@ class _LoginPageState extends State<LoginPage> {
         client.onCookiesChanged = SessionStore.saveCookiesLater;
       } else {
         await SessionStore.clearCookies();
+        await ProfileStore.clear();
+        await CacheStore.clearAll();
       }
       if (!mounted) {
         client.close();
