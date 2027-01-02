@@ -2,9 +2,11 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yanli_campus/app.dart';
 import 'package:yanli_campus/core/app_theme.dart';
 import 'package:yanli_campus/core/cache_store.dart';
 import 'package:yanli_campus/core/profile_store.dart';
+import 'package:yanli_campus/core/secure_storage.dart';
 import 'package:yanli_campus/core/update_service.dart';
 import 'package:yanli_campus/electricity/electricity_models.dart';
 import 'package:yanli_campus/electricity/electricity_store.dart';
@@ -183,5 +185,93 @@ void main() {
     expect(await CacheStore.readGrades('2024001'), isNull);
     expect(await CacheStore.readGrades('2024999'), isNull);
     expect(await ElectricityStore.read(), isNull);
+  });
+
+  testWidgets('开启自动登录且保存成功后清除退出标记', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    resetSecureStorageOverridesForTesting();
+    SessionStore.resetForTesting();
+    addTearDown(() {
+      resetSecureStorageOverridesForTesting();
+      SessionStore.resetForTesting();
+    });
+    await SessionStore.markLoggedOut();
+    expect(await SessionStore.wasLoggedOut(), isTrue);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: LoginPage(clientFactory: () => _FakeJwxtClient()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), '2024001');
+    await tester.enterText(find.byType(TextField).at(1), 'password');
+    await tester.tap(find.widgetWithText(FilledButton, '登录'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(await SessionStore.wasLoggedOut(), isFalse);
+    expect(await SessionStore.readCookies(), isNotEmpty);
+    expect((await ProfileStore.read())?.username, '2024001');
+  });
+
+  testWidgets('开启自动登录但保存 Cookie 失败时保留退出标记并阻止重启自动登录', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    resetSecureStorageOverridesForTesting();
+    SessionStore.resetForTesting();
+    addTearDown(() {
+      resetSecureStorageOverridesForTesting();
+      SessionStore.resetForTesting();
+    });
+
+    await ProfileStore.saveIdentity(
+      username: '2024001',
+      profile: const Profile(xh: '2024001', xm: '旧同学'),
+    );
+    await SessionStore.saveCookies({'JSESSIONID': 'old-session'});
+    await SessionStore.markLoggedOut();
+    secureStorageWriteOverrideForTesting = (key, value) async {
+      if (key == 'jwxt_session_cookies_v1') {
+        throw StateError('cookie write failed');
+      }
+      await secureStorage.write(key: key, value: value);
+    };
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: LoginPage(clientFactory: () => _FakeJwxtClient()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), '2024002');
+    await tester.enterText(find.byType(TextField).at(1), 'password');
+    await tester.tap(find.widgetWithText(FilledButton, '登录'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(await SessionStore.wasLoggedOut(), isTrue);
+    expect(await SessionStore.readCookies(), {'JSESSIONID': 'old-session'});
+
+    await tester.pumpWidget(
+      const YanliCampusApp(key: ValueKey('restart-after-save-fail')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
   });
 }

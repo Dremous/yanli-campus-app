@@ -85,10 +85,19 @@ class _LoginPageState extends State<LoginPage> {
     try {
       final profile = await client.login(username, password);
       if (_remember) {
-        await ProfileStore.saveIdentity(username: username, profile: profile);
-        await SessionStore.saveCookies(client.exportCookies());
+        final identitySaved = await ProfileStore.saveIdentity(
+          username: username,
+          profile: profile,
+        );
+        final cookiesSaved = await SessionStore.saveCookies(
+          client.exportCookies(),
+        );
+        if (identitySaved && cookiesSaved) {
+          await SessionStore.markLoggedIn();
+        }
         client.onCookiesChanged = SessionStore.saveCookiesLater;
       } else {
+        await SessionStore.markLoggedOut();
         await SessionStore.clearCookies();
         try {
           await ProfileStore.clear();

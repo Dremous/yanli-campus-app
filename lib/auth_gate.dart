@@ -38,6 +38,20 @@ class _AuthGateState extends State<AuthGate> {
   Future<void> _restore() async {
     JwxtClient? pendingClient;
     try {
+      if (await SessionStore.wasLoggedOut()) {
+        // 用户已退出或关闭自动登录：即使上次删除 Cookie 失败，
+        // 也不能用残留 Cookie 与保留的身份信息自动登录旧账号。
+        await SessionStore.clearCookies();
+        await _clearElectricityBinding();
+        if (mounted) {
+          setState(() {
+            _checking = false;
+            _restoreError = null;
+          });
+          _scheduleUpdateCheck();
+        }
+        return;
+      }
       await CacheStore.migrateLegacyAll();
       final cookies = await SessionStore.readCookies();
       final localProfile = await ProfileStore.read();

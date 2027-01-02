@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/secure_storage.dart';
 
@@ -9,22 +10,51 @@ class SessionStore {
   SessionStore._();
 
   static const _cookiesKey = 'jwxt_session_cookies_v1';
+  static const _loggedOutKey = 'jwxt_logged_out_v1';
 
-  static Future<void> saveCookies(Map<String, String> cookies) async {
+  static Future<bool> saveCookies(Map<String, String> cookies) async {
     if (cookies.isEmpty) {
-      await clearCookies();
-      return;
+      return clearCookies();
     }
-    await _writeCookies(cookies);
+    return _writeCookies(cookies);
   }
 
-  static Future<void> _writeCookies(Map<String, String> cookies) async {
+  static Future<bool> _writeCookies(Map<String, String> cookies) async {
     try {
       await writeSecure(_cookiesKey, jsonEncode(cookies));
+      return true;
     } catch (error) {
       // 安全存储不可用时不影响本次登录，只是下次需要重新登录。
       debugPrint('保存登录会话失败：$error');
+      return false;
     }
+  }
+
+  /// 退出登录、会话失效或关闭自动登录时写入非敏感标记。
+  ///
+  /// 即使安全存储删除 Cookie 失败，启动时也会优先尊重该标记，
+  /// 避免旧 Cookie 与保留的身份信息组合后自动登录旧账号。
+  static Future<void> markLoggedOut() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_loggedOutKey, true);
+    } catch (error) {
+      debugPrint('写入退出登录标记失败：$error');
+    }
+  }
+
+  static Future<void> markLoggedIn() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_loggedOutKey);
+    } catch (error) {
+      debugPrint('清除退出登录标记失败：$error');
+    }
+  }
+
+  static Future<bool> wasLoggedOut() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_loggedOutKey) ?? false;
   }
 
   static Future<Map<String, String>> readCookies() async {
@@ -72,21 +102,23 @@ class SessionStore {
     }).catchError((Object _) {});
   }
 
-  static Future<void> clearCookies() {
+  static Future<bool> clearCookies() {
     final generation = ++_generation;
     final task = _writeQueue.then((_) async {
-      if (generation != _generation) return;
-      await _deleteCookies();
+      if (generation != _generation) return false;
+      return _deleteCookies();
     });
-    _writeQueue = task.catchError((Object _) {});
+    _writeQueue = task.then<void>((_) {}).catchError((Object _) {});
     return task;
   }
 
-  static Future<void> _deleteCookies() async {
+  static Future<bool> _deleteCookies() async {
     try {
       await deleteSecure(_cookiesKey);
+      return true;
     } catch (error) {
       debugPrint('清除登录会话失败：$error');
+      return false;
     }
   }
 }

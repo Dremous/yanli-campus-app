@@ -66,9 +66,10 @@ class StudyPlanStore {
     }
   }
 
-  static Future<void> clear() async {
+  static Future<bool> clear() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      var ok = true;
       for (final key in const [
         _targetCreditsKey,
         _targetGpaKey,
@@ -77,10 +78,12 @@ class StudyPlanStore {
         _schoolCreditsAtKey,
         _creditsManualKey,
       ]) {
-        await prefs.remove(key);
+        if (!await prefs.remove(key)) ok = false;
       }
+      return ok;
     } catch (error) {
       debugPrint('清除学业规划设置失败：$error');
+      return false;
     }
   }
 

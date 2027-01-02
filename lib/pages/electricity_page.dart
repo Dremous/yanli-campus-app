@@ -109,10 +109,22 @@ class _ElectricityPageState extends State<ElectricityPage>
     try {
       final projects = await _client.searchProjects();
       if (!mounted || requestId != _projectsRequestId) return;
+      final currentProjectId = _projectId;
+      final keepCurrent =
+          currentProjectId != null &&
+          projects.any((project) => project.id == currentProjectId);
+      final nextProjectId = keepCurrent
+          ? currentProjectId
+          : (projects.isEmpty ? null : projects.first.id);
+      final projectChanged = nextProjectId != _projectId;
       setState(() {
         _projects = projects;
-        _projectId =
-            _projectId ?? (projects.isEmpty ? null : projects.first.id);
+        _projectId = nextProjectId;
+        if (projectChanged) {
+          _roomsRequestId++;
+          _rooms = const [];
+          _searchingRooms = false;
+        }
         _loadingProjects = false;
       });
     } on ElectricityException catch (e) {

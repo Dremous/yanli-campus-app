@@ -145,6 +145,58 @@ class _PendingBindClient extends ElectricityClient {
   Future<String> createRoomToken(ElectricityRoom room) => tokenGate.future;
 }
 
+class _ChangingProjectsClient extends ElectricityClient {
+  int projectCalls = 0;
+  String? lastSearchProjectId;
+
+  @override
+  void close() {}
+
+  @override
+  Future<List<ElectricityProject>> searchProjects() async {
+    projectCalls++;
+    if (projectCalls == 1) {
+      return const [ElectricityProject(id: 'p1', name: '项目一')];
+    }
+    return const [ElectricityProject(id: 'p2', name: '项目二')];
+  }
+
+  @override
+  Future<List<ElectricityRoom>> searchRooms({
+    required String roomNo,
+    required String projectId,
+  }) async {
+    lastSearchProjectId = projectId;
+    return [
+      ElectricityRoom(
+        id: 'r-$projectId',
+        roomNo: roomNo,
+        projectId: projectId,
+        projectName: projectId == 'p1' ? '项目一' : '项目二',
+        topName: '东区',
+        account: '0',
+        remark: 'remark-$projectId',
+      ),
+    ];
+  }
+
+  @override
+  Future<String> createRoomToken(ElectricityRoom room) async =>
+      'token-${room.projectId}';
+
+  @override
+  Future<List<ElectricityMeter>> loadMeters(String token) async {
+    return [
+      _meter(
+        meterId: 'm-$token',
+        roomId: 'r',
+        roomNo: '1#南-1-101',
+        balance: 10,
+      ),
+    ];
+  }
+}
+
 class _StaticMeterClient extends ElectricityClient {
   @override
   void close() {}
@@ -372,5 +424,65 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.textContaining('清除电费绑定失败'), findsOneWidget);
     expect((await ElectricityStore.read())?.token, 'token-1');
+  });
+
+  testWidgets('重新加载项目后旧项目不存在时回退到新列表首项', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    await ElectricityStore.save(
+      const ElectricityBinding(
+        token: 'old-token',
+        projectId: 'p1',
+        projectName: '项目一',
+        roomId: 'r-old',
+        roomNo: '1#南-1-101',
+        topName: '东区',
+      ),
+    );
+    final fake = _ChangingProjectsClient();
+    await tester.pumpWidget(
+      MaterialApp(home: ElectricityPage(client: fake)),
+    );
+    await _pumpFrames(tester);
+
+    await tester.tap(find.text('更换宿舍').first);
+    await _pumpFrames(tester);
+    await tester.tap(find.text('重新绑定'));
+    await _pumpFrames(tester);
+    expect(fake.projectCalls, 1);
+    expect(find.text('项目一'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '1#南-1-101');
+    await tester.tap(find.text('查找宿舍'));
+    await _pumpFrames(tester);
+    expect(fake.lastSearchProjectId, 'p1');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ListTile),
+        matching: find.text('1#南-1-101'),
+      ),
+    );
+    await _pumpFrames(tester);
+    expect(find.text('更换宿舍'), findsWidgets);
+
+    await tester.tap(find.text('更换宿舍').first);
+    await _pumpFrames(tester);
+    await tester.tap(find.text('重新绑定'));
+    await _pumpFrames(tester);
+
+    expect(fake.projectCalls, 2);
+    expect(tester.takeException(), isNull);
+    expect(find.text('项目二'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '2#北-2-202');
+    await tester.tap(find.text('查找宿舍'));
+    await _pumpFrames(tester);
+    expect(fake.lastSearchProjectId, 'p2');
+    expect(tester.takeException(), isNull);
   });
 }

@@ -74,7 +74,7 @@ class ProfileStore {
     return _migrateLegacy(generation);
   }
 
-  static Future<void> saveIdentity({
+  static Future<bool> saveIdentity({
     required String username,
     required Profile profile,
   }) async {
@@ -88,7 +88,7 @@ class ProfileStore {
     final termStart = previous != null && previous.username == username
         ? previous.termStart
         : '';
-    await _write(
+    return _write(
       LocalProfile(
         username: username,
         xh: profile.xh,
@@ -99,17 +99,17 @@ class ProfileStore {
     );
   }
 
-  static Future<void> saveTermStart(String termStart) async {
+  static Future<bool> saveTermStart(String termStart) async {
     final generation = _generation;
     LocalProfile? previous;
     try {
       previous = await read();
     } catch (error) {
       debugPrint('读取本机身份失败，跳过保存开学日期：$error');
-      return;
+      return false;
     }
-    if (previous == null) return;
-    await _write(
+    if (previous == null) return false;
+    return _write(
       LocalProfile(
         username: previous.username,
         xh: previous.xh,
@@ -120,17 +120,25 @@ class ProfileStore {
     );
   }
 
-  static Future<void> clear() async {
+  static Future<bool> clear() async {
     _generation++;
+    var ok = true;
     try {
       await deleteSecure(_key);
     } catch (error) {
       debugPrint('清除本机身份失败：$error');
+      ok = false;
     }
-    final prefs = await SharedPreferences.getInstance();
-    for (final key in _legacyKeys) {
-      await prefs.remove(key);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in _legacyKeys) {
+        if (!await prefs.remove(key)) ok = false;
+      }
+    } catch (error) {
+      debugPrint('清除旧版身份字段失败：$error');
+      ok = false;
     }
+    return ok;
   }
 
   static Future<LocalProfile?> _migrateLegacy(int generation) async {

@@ -94,6 +94,71 @@ void main() {
     expect((await ElectricityStore.read())?.token, 'keep-room-token');
   });
 
+  testWidgets('退出登录删除 Cookie 失败后重启仍停留在登录页', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    resetSecureStorageOverridesForTesting();
+    SessionStore.resetForTesting();
+    addTearDown(() {
+      resetSecureStorageOverridesForTesting();
+      SessionStore.resetForTesting();
+    });
+
+    await ProfileStore.saveIdentity(
+      username: '2024001',
+      profile: const Profile(xh: '2024001', xm: '测试同学'),
+    );
+    await SessionStore.saveCookies({'JSESSIONID': 'stale-session'});
+    await ElectricityStore.save(
+      const ElectricityBinding(
+        token: 'room-token',
+        projectId: 'project-1',
+        projectName: '东区',
+        roomId: 'room-1',
+        roomNo: '1#101',
+        topName: '东区',
+      ),
+    );
+
+    await tester.pumpWidget(
+      const YanliCampusApp(key: ValueKey('before-logout')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(HomePage), findsOneWidget);
+
+    secureStorageDeleteOverrideForTesting = (key) async {
+      if (key == 'jwxt_session_cookies_v1') {
+        throw StateError('cookie delete failed');
+      }
+      await secureStorage.delete(key: key);
+    };
+
+    await tester.tap(find.byIcon(Icons.person_outline));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('退出登录'));
+    await tester.tap(find.text('退出登录'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '退出'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(await SessionStore.wasLoggedOut(), isTrue);
+    expect(await SessionStore.readCookies(), {'JSESSIONID': 'stale-session'});
+
+    await tester.pumpWidget(
+      const YanliCampusApp(key: ValueKey('after-logout')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
+    expect(await ElectricityStore.read(), isNull);
+  });
+
   testWidgets('有本地会话时直接进入主页，不等待网络', (tester) async {
     SharedPreferences.setMockInitialValues({
       'jwxt_username': 'test-user',

@@ -252,14 +252,18 @@ class _HomePageState extends State<HomePage> {
         return;
       }
       setState(() {
-        _calendarSemester = previousSemester;
+        if (_calendarSemester == target) {
+          _calendarSemester = previousSemester;
+        }
         _calendarError = e.message;
         _loadingCalendar = false;
       });
     } catch (e) {
       if (!mounted || epoch != _dataEpoch) return;
       setState(() {
-        _calendarSemester = previousSemester;
+        if (_calendarSemester == target) {
+          _calendarSemester = previousSemester;
+        }
         _calendarError = '校历加载失败：$e';
         _loadingCalendar = false;
       });
@@ -360,40 +364,49 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _saveTermStart(DateTime date) async {
     final text = formatDate(date);
+    var saved = true;
     if (!widget.session.demo && widget.session.remember) {
-      await ProfileStore.saveTermStart(text);
+      saved = await ProfileStore.saveTermStart(text);
     }
     if (!mounted) return;
     setState(() => _termStartOverride = text);
     widget.session.termStartOverride = text;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('开学第一周已设为 $text')));
+    final message = saved ? '开学第一周已设为 $text' : '已设为 $text，但未能保存到本机';
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _disposeCurrentSession() async {
+  Future<bool> _disposeCurrentSession() async {
     _endingSession = true;
     _dataEpoch++;
     final client = widget.session.client;
     client?.onCookiesChanged = null;
     widget.session.close();
-    if (!widget.session.demo) {
-      await SessionStore.clearCookies();
-    }
+    if (widget.session.demo) return true;
+    await SessionStore.markLoggedOut();
+    return SessionStore.clearCookies();
   }
 
-  Future<void> _clearElectricityBinding() async {
+  Future<bool> _clearElectricityBinding() async {
     try {
       await ElectricityStore.clear();
+      return true;
     } catch (error) {
       debugPrint('清除电费绑定失败：$error');
+      return false;
     }
   }
 
-  Future<void> _runCleanup(Future<void> Function() task, String label) async {
+  Future<bool> _runCleanup(
+    Future<bool> Function() task,
+    String label,
+  ) async {
     try {
-      await task();
+      return await task();
     } catch (error) {
       debugPrint('$label失败：$error');
+      return false;
     }
   }
 
@@ -437,17 +450,29 @@ class _HomePageState extends State<HomePage> {
   Future<void> _clearLocalData() async {
     // 演示模式只使用内存数据，不能清除真实账号在本机保存的身份与缓存。
     if (widget.session.demo || _endingSession) return;
-    await _disposeCurrentSession();
-    await _clearElectricityBinding();
-    await _runCleanup(ProfileStore.clear, '清除本机身份');
-    await _runCleanup(CacheStore.clearAll, '清除本地缓存');
-    await _runCleanup(StudyPlanStore.clear, '清除学业规划设置');
+    final sessionCleared = await _disposeCurrentSession();
+    final electricityCleared = await _clearElectricityBinding();
+    final profileCleared = await _runCleanup(ProfileStore.clear, '清除本机身份');
+    final cacheCleared = await _runCleanup(() async {
+      await CacheStore.clearAll();
+      return true;
+    }, '清除本地缓存');
+    final planCleared = await _runCleanup(
+      StudyPlanStore.clear,
+      '清除学业规划设置',
+    );
+    final cleaned =
+        sessionCleared &&
+        electricityCleared &&
+        profileCleared &&
+        cacheCleared &&
+        planCleared;
     if (!mounted) return;
     _resetLocalState();
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => LoginPage(
-          notice: '本地数据已清除，请重新登录',
+          notice: cleaned ? '本地数据已清除，请重新登录' : '已退出登录，但部分本地数据清除失败，请重试',
           updateService: widget.updateService,
         ),
       ),
@@ -479,10 +504,10 @@ class _HomePageState extends State<HomePage> {
     if (!demo) {
       await _clearElectricityBinding();
       if (username.isNotEmpty) {
-        await _runCleanup(
-          () => CacheStore.clearUser(username),
-          '清除本机缓存',
-        );
+        await _runCleanup(() async {
+          await CacheStore.clearUser(username);
+          return true;
+        }, '清除本机缓存');
       }
     }
     if (!mounted) return;

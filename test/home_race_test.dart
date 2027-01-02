@@ -204,6 +204,51 @@ class _CalendarSwitchSession extends AppSession {
   }
 }
 
+class _CalendarRollbackRaceSession extends AppSession {
+  _CalendarRollbackRaceSession()
+    : super(
+        profile: const Profile(xh: '2024001', xm: '测试同学'),
+        username: '2024001',
+        remember: false,
+      );
+
+  final calendarCompleter = Completer<CalendarData>();
+  int calendarCalls = 0;
+
+  @override
+  Future<void> ensureLoggedIn() async {}
+
+  @override
+  Future<ScheduleData> loadSchedule({String? semester}) async {
+    final current = _testCurrentSemester();
+    final previous = _testPreviousSemester();
+    return ScheduleData(
+      semesters: [current, previous],
+      currentSemester: current,
+      days: const [DayInfo(index: 1, label: '周一', short: '一')],
+      sections: const [
+        Section(index: 1, label: '第1节', start: '08:00', end: '08:45'),
+      ],
+      courses: const [],
+      empty: true,
+      warning: '',
+      termStartDate: '2026-08-31',
+      currentWeek: 11,
+      fetchedAt: DateTime(2027, 1, 2),
+      profile: const Profile(xh: '2024001', xm: '测试同学'),
+    );
+  }
+
+  @override
+  Future<CalendarData> loadCalendar({
+    String? semesterLabel,
+    String? termStart,
+  }) {
+    calendarCalls++;
+    return calendarCompleter.future;
+  }
+}
+
 class _ExpiredRaceSession extends AppSession {
   _ExpiredRaceSession()
     : super(
@@ -378,6 +423,59 @@ void main() {
     );
     expect(calendarView.error, isNull);
     expect(calendarView.semester, current.value);
+  });
+
+  testWidgets('校历失败回退不会覆盖课表刷新选定的新学期', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    SessionStore.resetForTesting();
+
+    final session = _CalendarRollbackRaceSession();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: HomePage(session: session),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+
+    var calendarView = tester.widget<CalendarView>(
+      find.byType(CalendarView, skipOffstage: false),
+    );
+    unawaited(calendarView.onRefresh());
+    await tester.pump();
+    await tester.pump();
+    expect(session.calendarCalls, 1);
+
+    final scheduleView = tester.widget<ScheduleView>(
+      find.byType(ScheduleView, skipOffstage: false),
+    );
+    unawaited(scheduleView.onLoad());
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    calendarView = tester.widget<CalendarView>(
+      find.byType(CalendarView, skipOffstage: false),
+    );
+    expect(calendarView.semester, _testCurrentSemester().value);
+
+    session.calendarCompleter.completeError(
+      JwxtException('NETWORK', '校历加载失败'),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    calendarView = tester.widget<CalendarView>(
+      find.byType(CalendarView, skipOffstage: false),
+    );
+    expect(calendarView.semester, _testCurrentSemester().value);
+    expect(calendarView.error, '校历加载失败');
+    expect(calendarView.data, isNull);
+    expect(calendarView.loading, isFalse);
   });
 
   testWidgets('并发会话失效只关闭会话并跳转一次，同时清理电费绑定', (tester) async {
