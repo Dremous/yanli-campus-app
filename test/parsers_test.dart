@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:yanli_campus/jwxt/parsers.dart';
 import 'package:yanli_campus/models/demo_data.dart';
+import 'package:yanli_campus/models/models.dart';
 
 void main() {
   final fixture = File('test/fixtures/schedule.html').readAsStringSync();
