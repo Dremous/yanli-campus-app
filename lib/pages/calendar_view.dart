@@ -213,6 +213,20 @@ class _TableView extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    if (data.columns.isEmpty) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Text(
+            data.title.isEmpty ? '校历暂无可用内容' : data.title,
+            style: TextStyle(
+              fontSize: 13.5,
+              color: scheme.onSurface.withValues(alpha: 0.62),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Card(
       clipBehavior: Clip.antiAlias,

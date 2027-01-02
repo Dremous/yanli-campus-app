@@ -33,32 +33,39 @@ class StudyPlanSettings {
 class StudyPlanStore {
   StudyPlanStore._();
 
-  static const _targetCreditsKey = 'study_plan_target_credits_v1';
-  static const _targetGpaKey = 'study_plan_target_gpa_v1';
-  static const _targetScoreKey = 'study_plan_target_score_v1';
-  static const _schoolCreditsKey = 'study_plan_school_credits_v1';
-  static const _schoolCreditsAtKey = 'study_plan_school_credits_at_v1';
-  static const _creditsManualKey = 'study_plan_credits_manual_v1';
+  static const _prefix = 'study_plan_v2';
+  static const _legacyKeys = [
+    'study_plan_target_credits_v1',
+    'study_plan_target_gpa_v1',
+    'study_plan_target_score_v1',
+    'study_plan_school_credits_v1',
+    'study_plan_school_credits_at_v1',
+    'study_plan_credits_manual_v1',
+  ];
 
-  static Future<StudyPlanSettings> read() async {
+  static String _key(String username, String field) =>
+      '${_prefix}_${Uri.encodeComponent(username)}_$field';
+
+  static Future<StudyPlanSettings> read(String username) async {
+    if (username.isEmpty) return StudyPlanSettings.defaults;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final schoolAt = prefs.getInt(_schoolCreditsAtKey);
+      final schoolAt = prefs.getInt(_key(username, 'school_credits_at'));
       return StudyPlanSettings(
         targetCredits:
-            prefs.getDouble(_targetCreditsKey) ??
+            prefs.getDouble(_key(username, 'target_credits')) ??
             StudyPlanSettings.defaults.targetCredits,
         targetGpa:
-            prefs.getDouble(_targetGpaKey) ??
+            prefs.getDouble(_key(username, 'target_gpa')) ??
             StudyPlanSettings.defaults.targetGpa,
         targetScore:
-            prefs.getDouble(_targetScoreKey) ??
+            prefs.getDouble(_key(username, 'target_score')) ??
             StudyPlanSettings.defaults.targetScore,
-        schoolCredits: prefs.getDouble(_schoolCreditsKey),
+        schoolCredits: prefs.getDouble(_key(username, 'school_credits')),
         schoolCreditsAt: schoolAt == null
             ? null
             : DateTime.fromMillisecondsSinceEpoch(schoolAt),
-        creditsManual: prefs.getBool(_creditsManualKey) ?? false,
+        creditsManual: prefs.getBool(_key(username, 'credits_manual')) ?? false,
       );
     } catch (error) {
       debugPrint('读取学业规划设置失败：$error');
@@ -66,18 +73,19 @@ class StudyPlanStore {
     }
   }
 
-  static Future<bool> clear() async {
+  /// 清除本机所有账号的学业规划设置与旧版全局键。
+  static Future<bool> clearAll() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final legacy = _legacyKeys.toSet();
+      final keys = prefs
+          .getKeys()
+          .where(
+            (key) => key.startsWith('${_prefix}_') || legacy.contains(key),
+          )
+          .toList();
       var ok = true;
-      for (final key in const [
-        _targetCreditsKey,
-        _targetGpaKey,
-        _targetScoreKey,
-        _schoolCreditsKey,
-        _schoolCreditsAtKey,
-        _creditsManualKey,
-      ]) {
+      for (final key in keys) {
         if (!await prefs.remove(key)) ok = false;
       }
       return ok;
@@ -88,12 +96,13 @@ class StudyPlanStore {
   }
 
   /// 保存教务培养方案给出的毕业总学分与读取时间。
-  static Future<void> saveSchoolCredits(double value) async {
+  static Future<void> saveSchoolCredits(String username, double value) async {
+    if (username.isEmpty) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble(_schoolCreditsKey, value);
+      await prefs.setDouble(_key(username, 'school_credits'), value);
       await prefs.setInt(
-        _schoolCreditsAtKey,
+        _key(username, 'school_credits_at'),
         DateTime.now().millisecondsSinceEpoch,
       );
     } catch (error) {
@@ -101,37 +110,41 @@ class StudyPlanStore {
     }
   }
 
-  static Future<void> saveCreditsManual(bool value) async {
+  static Future<void> saveCreditsManual(String username, bool value) async {
+    if (username.isEmpty) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_creditsManualKey, value);
+      await prefs.setBool(_key(username, 'credits_manual'), value);
     } catch (error) {
       debugPrint('保存总学分来源失败：$error');
     }
   }
 
-  static Future<void> saveTargetCredits(double value) async {
+  static Future<void> saveTargetCredits(String username, double value) async {
+    if (username.isEmpty) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble(_targetCreditsKey, value);
+      await prefs.setDouble(_key(username, 'target_credits'), value);
     } catch (error) {
       debugPrint('保存目标学分失败：$error');
     }
   }
 
-  static Future<void> saveTargetGpa(double value) async {
+  static Future<void> saveTargetGpa(String username, double value) async {
+    if (username.isEmpty) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble(_targetGpaKey, value);
+      await prefs.setDouble(_key(username, 'target_gpa'), value);
     } catch (error) {
       debugPrint('保存目标绩点失败：$error');
     }
   }
 
-  static Future<void> saveTargetScore(double value) async {
+  static Future<void> saveTargetScore(String username, double value) async {
+    if (username.isEmpty) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble(_targetScoreKey, value);
+      await prefs.setDouble(_key(username, 'target_score'), value);
     } catch (error) {
       debugPrint('保存目标均分失败：$error');
     }

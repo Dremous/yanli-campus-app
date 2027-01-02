@@ -36,6 +36,7 @@ class _ElectricityPageState extends State<ElectricityPage>
   String? _projectId;
   String _roomQuery = '';
   bool _loadingBinding = true;
+  bool _bindingRestoreFailed = false;
   bool _loadingProjects = false;
   bool _searchingRooms = false;
   bool _bindingRoom = false;
@@ -81,22 +82,41 @@ class _ElectricityPageState extends State<ElectricityPage>
       final binding = await ElectricityStore.read();
       if (!mounted) return;
       if (binding == null) {
-        setState(() => _loadingBinding = false);
+        setState(() {
+          _loadingBinding = false;
+          _bindingRestoreFailed = false;
+        });
         await _loadProjects();
         return;
       }
       setState(() {
         _binding = binding;
         _loadingBinding = false;
+        _bindingRestoreFailed = false;
+        _error = null;
       });
       await _loadMeters();
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loadingBinding = false;
+        _bindingRestoreFailed = true;
         _error = '$e';
       });
     }
+  }
+
+  Future<void> _retrySetup() async {
+    if (_bindingRestoreFailed) {
+      setState(() {
+        _loadingBinding = true;
+        _bindingRestoreFailed = false;
+        _error = null;
+      });
+      await _restoreBinding();
+      return;
+    }
+    await _loadProjects();
   }
 
   Future<void> _loadProjects() async {
@@ -607,7 +627,9 @@ class _ElectricityPageState extends State<ElectricityPage>
                         ),
                       ),
                       TextButton(
-                        onPressed: _loadProjects,
+                        onPressed: () {
+                          unawaited(_retrySetup());
+                        },
                         child: const Text('重试'),
                       ),
                     ],

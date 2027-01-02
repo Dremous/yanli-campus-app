@@ -37,4 +37,32 @@ void main() {
     expect(find.text('08-31'), findsOneWidget);
     expect(find.text('开学'), findsOneWidget);
   });
+
+  testWidgets('空列表格显示占位内容，不构建空 DataTable', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CalendarView(
+            data: const CalendarData(
+              kind: CalendarKind.table,
+              title: '空表校历',
+              columns: [],
+              rows: [],
+            ),
+            loading: false,
+            error: null,
+            termStart: '',
+            currentWeek: 0,
+            onRefresh: () async {},
+            semesters: const [],
+            onSemesterChanged: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('空表校历'), findsOneWidget);
+  });
 }

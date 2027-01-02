@@ -7,6 +7,7 @@ import 'package:yanli_campus/core/app_theme.dart';
 import 'package:yanli_campus/core/cache_store.dart';
 import 'package:yanli_campus/core/profile_store.dart';
 import 'package:yanli_campus/core/secure_storage.dart';
+import 'package:yanli_campus/core/study_plan_store.dart';
 import 'package:yanli_campus/core/update_service.dart';
 import 'package:yanli_campus/electricity/electricity_models.dart';
 import 'package:yanli_campus/electricity/electricity_store.dart';
@@ -137,6 +138,8 @@ void main() {
     );
     await ProfileStore.saveTermStart('2026-09-07');
     await SessionStore.saveCookies({'JSESSIONID': 'old-session'});
+    await StudyPlanStore.saveTargetGpa('2024001', 4.4);
+    await StudyPlanStore.saveTargetCredits('2024999', 130);
     await CacheStore.saveGrades(
       '2024001',
       GradeData(
@@ -185,6 +188,54 @@ void main() {
     expect(await CacheStore.readGrades('2024001'), isNull);
     expect(await CacheStore.readGrades('2024999'), isNull);
     expect(await ElectricityStore.read(), isNull);
+    expect((await StudyPlanStore.read('2024001')).targetGpa, 3.5);
+    expect((await StudyPlanStore.read('2024999')).targetCredits, 160);
+  });
+
+  testWidgets('取消自动登录清理失败时进入主页并提示重试', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    resetSecureStorageOverridesForTesting();
+    SessionStore.resetForTesting();
+    addTearDown(() {
+      resetSecureStorageOverridesForTesting();
+      SessionStore.resetForTesting();
+    });
+
+    await ProfileStore.saveIdentity(
+      username: '2024001',
+      profile: const Profile(xh: '2024001', xm: '旧同学'),
+    );
+    await SessionStore.saveCookies({'JSESSIONID': 'old-session'});
+    secureStorageDeleteOverrideForTesting = (key) async {
+      if (key == 'jwxt_profile_v1') {
+        throw StateError('profile delete failed');
+      }
+      await secureStorage.delete(key: key);
+    };
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: LoginPage(clientFactory: () => _FakeJwxtClient()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), '2024002');
+    await tester.enterText(find.byType(TextField).at(1), 'password');
+    await tester.tap(find.text('自动登录'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '登录'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(find.textContaining('部分本地数据清理失败'), findsOneWidget);
+    expect((await ProfileStore.read())?.username, '2024001');
+    expect(await SessionStore.readCookies(), isEmpty);
   });
 
   testWidgets('开启自动登录且保存成功后清除退出标记', (tester) async {

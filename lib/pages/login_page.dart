@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_session.dart';
 import '../core/cache_store.dart';
 import '../core/profile_store.dart';
+import '../core/study_plan_store.dart';
 import '../core/update_service.dart';
 import '../electricity/electricity_store.dart';
 import '../jwxt/client.dart';
@@ -82,6 +83,7 @@ class _LoginPageState extends State<LoginPage> {
 
     final factory = widget.clientFactory;
     final client = factory == null ? JwxtClient() : factory();
+    var cleanupFailed = false;
     try {
       final profile = await client.login(username, password);
       if (_remember) {
@@ -98,22 +100,20 @@ class _LoginPageState extends State<LoginPage> {
         client.onCookiesChanged = SessionStore.saveCookiesLater;
       } else {
         await SessionStore.markLoggedOut();
-        await SessionStore.clearCookies();
-        try {
-          await ProfileStore.clear();
-        } catch (_) {
-          // 清理失败不阻塞登录流程。
-        }
-        try {
-          await CacheStore.clearAll();
-        } catch (_) {
-          // 清理失败不阻塞登录流程。
-        }
-        try {
-          await ElectricityStore.clear();
-        } catch (_) {
-          // 清理失败不阻塞登录流程。
-        }
+        final cleaned = <bool>[
+          await SessionStore.clearCookies(),
+          await _runCleanup(ProfileStore.clear, '清除本机身份'),
+          await _runCleanup(() async {
+            await CacheStore.clearAll();
+            return true;
+          }, '清除本地缓存'),
+          await _runCleanup(StudyPlanStore.clearAll, '清除学业规划设置'),
+          await _runCleanup(() async {
+            await ElectricityStore.clear();
+            return true;
+          }, '清除电费绑定'),
+        ];
+        cleanupFailed = cleaned.any((ok) => !ok);
       }
       if (!mounted) {
         client.close();
@@ -130,6 +130,9 @@ class _LoginPageState extends State<LoginPage> {
           builder: (_) => HomePage(
             session: session,
             updateService: widget.updateService,
+            initialNotice: cleanupFailed
+                ? '部分本地数据清理失败，请到“我的-清除本地数据”重试'
+                : null,
           ),
         ),
       );
@@ -143,6 +146,15 @@ class _LoginPageState extends State<LoginPage> {
       setState(() => _error = '登录失败：$e');
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<bool> _runCleanup(Future<bool> Function() task, String label) async {
+    try {
+      return await task();
+    } catch (error) {
+      debugPrint('$label失败：$error');
+      return false;
     }
   }
 

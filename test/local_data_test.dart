@@ -53,7 +53,8 @@ void main() {
     const profile = Profile(xh: '2024001', xm: '测试同学');
     await ProfileStore.saveIdentity(username: '2024001', profile: profile);
     await SessionStore.saveCookies({'JSESSIONID': 'test-session'});
-    await StudyPlanStore.saveTargetGpa(4.1);
+    await StudyPlanStore.saveTargetGpa('2024001', 4.1);
+    await StudyPlanStore.saveTargetGpa('2024999', 4.8);
     await CacheStore.saveSchedule('2024001', _emptySchedule());
     await CacheStore.saveSchedule('2024999', _emptySchedule());
     await ElectricityStore.save(
@@ -100,8 +101,10 @@ void main() {
     expect(client.onCookiesChanged, isNull);
     expect(await SessionStore.readCookies(), isEmpty);
     expect(await ProfileStore.read(), isNull);
-    final plan = await StudyPlanStore.read();
+    final plan = await StudyPlanStore.read('2024001');
     expect(plan.targetGpa, 3.5);
+    final otherPlan = await StudyPlanStore.read('2024999');
+    expect(otherPlan.targetGpa, 3.5);
     expect(await ElectricityStore.read(), isNull);
     expect(await CacheStore.readSchedule('2024001'), isNull);
     expect(await CacheStore.readSchedule('2024999'), isNull);

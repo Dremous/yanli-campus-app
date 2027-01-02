@@ -214,6 +214,31 @@ class _StaticMeterClient extends ElectricityClient {
   }
 }
 
+class _RestoreRetryClient extends ElectricityClient {
+  int projectCalls = 0;
+
+  @override
+  void close() {}
+
+  @override
+  Future<List<ElectricityProject>> searchProjects() async {
+    projectCalls++;
+    return const [ElectricityProject(id: 'p1', name: '项目一')];
+  }
+
+  @override
+  Future<List<ElectricityMeter>> loadMeters(String token) async {
+    return [
+      _meter(
+        meterId: 'm-1',
+        roomId: 'r-1',
+        roomNo: '1#南-1-101',
+        balance: 10,
+      ),
+    ];
+  }
+}
+
 Future<void> _pumpFrames(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
     await tester.pump(const Duration(milliseconds: 30));
@@ -483,6 +508,51 @@ void main() {
     await tester.tap(find.text('查找宿舍'));
     await _pumpFrames(tester);
     expect(fake.lastSearchProjectId, 'p2');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('电费绑定读取失败后重试会重新读取绑定而不是加载项目', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    resetSecureStorageOverridesForTesting();
+    addTearDown(resetSecureStorageOverridesForTesting);
+
+    await ElectricityStore.save(
+      const ElectricityBinding(
+        token: 'old-token',
+        projectId: 'p1',
+        projectName: '项目一',
+        roomId: 'r-old',
+        roomNo: '1#南-1-101',
+        topName: '东区',
+      ),
+    );
+    secureStorageReadOverrideForTesting = (key) async {
+      if (key == 'electricity_binding_v1') {
+        throw StateError('read failed');
+      }
+      return secureStorage.read(key: key);
+    };
+    final fake = _RestoreRetryClient();
+    await tester.pumpWidget(
+      MaterialApp(home: ElectricityPage(client: fake)),
+    );
+    await _pumpFrames(tester);
+
+    expect(find.text('绑定宿舍'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+
+    secureStorageReadOverrideForTesting = null;
+    await tester.tap(find.text('重试'));
+    await _pumpFrames(tester);
+
+    expect(fake.projectCalls, 0);
+    expect(find.text('绑定宿舍'), findsNothing);
+    expect(find.text('1#南-1-101'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

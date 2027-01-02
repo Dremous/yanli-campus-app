@@ -22,10 +22,16 @@ import 'schedule_view.dart';
 import 'settings_view.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.session, this.updateService});
+  const HomePage({
+    super.key,
+    required this.session,
+    this.updateService,
+    this.initialNotice,
+  });
 
   final AppSession session;
   final UpdateService? updateService;
+  final String? initialNotice;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -55,6 +61,15 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _restoreCache();
+    final notice = widget.initialNotice;
+    if (notice != null && notice.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(notice)));
+      });
+    }
   }
 
   Future<void> _restoreCache() async {
@@ -458,7 +473,7 @@ class _HomePageState extends State<HomePage> {
       return true;
     }, '清除本地缓存');
     final planCleared = await _runCleanup(
-      StudyPlanStore.clear,
+      StudyPlanStore.clearAll,
       '清除学业规划设置',
     );
     final cleaned =
@@ -644,6 +659,8 @@ class _HomePageState extends State<HomePage> {
           error: _gradeError,
           onRefresh: _loadGrades,
           loadRequirement: _loadGraduationRequirement,
+          username: widget.session.username,
+          persistPlan: widget.session.remember && !widget.session.demo,
         ),
         if (_electricityStarted)
           ElectricityPage(demo: widget.session.demo, embedded: true)

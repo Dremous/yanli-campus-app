@@ -418,6 +418,9 @@ class CacheStore {
     while (columns.length < columnCount) {
       columns.add('第${columns.length + 1}列');
     }
+    if (kind == CalendarKind.table && columns.isEmpty) {
+      throw const FormatException('校历表格缺少列信息');
+    }
     final rows = rawRows
         .map((row) {
           if (row.length >= columnCount) return row;

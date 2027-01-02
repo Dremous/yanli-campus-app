@@ -203,6 +203,23 @@ void main() {
     ]);
   });
 
+  test('空列表格校历缓存会被视为损坏并删除', () async {
+    SharedPreferences.setMockInitialValues({});
+    await CacheStore.saveCalendar(
+      'test-user',
+      const CalendarData(
+        kind: CalendarKind.table,
+        title: '空表校历',
+        columns: [],
+        rows: [],
+      ),
+    );
+    expect(await CacheStore.readCalendar('test-user'), isNull);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('jwxt_cache_v2_calendar_test-user'), isNull);
+    expect(prefs.getString('jwxt_cache_v1_calendar_test-user'), isNull);
+  });
+
   test('清理后迟到的缓存写入不会落盘', () async {
     SharedPreferences.setMockInitialValues({});
     LocalCipher.resetKeyCacheForTesting();

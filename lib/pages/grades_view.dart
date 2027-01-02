@@ -12,6 +12,8 @@ class GradesView extends StatefulWidget {
     required this.error,
     required this.onRefresh,
     this.loadRequirement,
+    this.username = '',
+    this.persistPlan = true,
   });
 
   final GradeData? data;
@@ -21,6 +23,12 @@ class GradesView extends StatefulWidget {
 
   /// 从教务「学生学业情况」读取毕业总学分；为空或演示模式时保留手动值。
   final Future<GraduationRequirement?> Function()? loadRequirement;
+
+  /// 当前账号学号，用于隔离学业规划设置。
+  final String username;
+
+  /// 关闭自动登录或演示模式下不读取、不写入本机学业规划设置。
+  final bool persistPlan;
 
   @override
   State<GradesView> createState() => _GradesViewState();
@@ -134,6 +142,8 @@ class _GradesViewState extends State<GradesView> {
                       _StudyPlanCard(
                         data: data,
                         loadRequirement: widget.loadRequirement,
+                        username: widget.username,
+                        persistPlan: widget.persistPlan,
                       ),
                       const SizedBox(height: 18),
                       _TermFilter(
@@ -326,10 +336,17 @@ class _MetricDivider extends StatelessWidget {
 enum _PlanMetric { gpa, score }
 
 class _StudyPlanCard extends StatefulWidget {
-  const _StudyPlanCard({required this.data, this.loadRequirement});
+  const _StudyPlanCard({
+    required this.data,
+    this.loadRequirement,
+    required this.username,
+    required this.persistPlan,
+  });
 
   final GradeData data;
   final Future<GraduationRequirement?> Function()? loadRequirement;
+  final String username;
+  final bool persistPlan;
 
   @override
   State<_StudyPlanCard> createState() => _StudyPlanCardState();
@@ -348,6 +365,9 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
   bool _targetValid = true;
   final _targetController = TextEditingController();
 
+  bool get _canPersist =>
+      !widget.data.demo && widget.persistPlan && widget.username.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
@@ -356,9 +376,9 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
   }
 
   Future<void> _loadSettings() async {
-    // 演示模式始终使用默认目标，不读取也不写入真实用户的学业规划设置。
-    if (widget.data.demo) return;
-    final settings = await StudyPlanStore.read();
+    // 演示模式或关闭自动登录时始终使用默认目标，不读写本机设置。
+    if (!_canPersist) return;
+    final settings = await StudyPlanStore.read(widget.username);
     if (!mounted) return;
     setState(() {
       _targetCredits = settings.targetCredits;
@@ -376,7 +396,7 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
 
   /// 本地缓存超过一周或从未读取过时，自动从教务同步一次。
   Future<void> _syncCreditsIfNeeded() async {
-    if (widget.loadRequirement == null || widget.data.demo) return;
+    if (widget.loadRequirement == null || !_canPersist) return;
     final at = _schoolCreditsAt;
     final stale =
         _schoolCredits == null ||
@@ -403,10 +423,18 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
         });
         return;
       }
-      await StudyPlanStore.saveSchoolCredits(requirement.totalCredits);
+      if (_canPersist) {
+        await StudyPlanStore.saveSchoolCredits(
+          widget.username,
+          requirement.totalCredits,
+        );
+      }
       final apply = !_creditsManual;
-      if (apply) {
-        await StudyPlanStore.saveTargetCredits(requirement.totalCredits);
+      if (apply && _canPersist) {
+        await StudyPlanStore.saveTargetCredits(
+          widget.username,
+          requirement.totalCredits,
+        );
       }
       if (!mounted) return;
       setState(() {
@@ -465,11 +493,11 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
         _targetScore = target;
       }
     });
-    if (!widget.data.demo) {
+    if (_canPersist) {
       if (_metric == _PlanMetric.gpa) {
-        StudyPlanStore.saveTargetGpa(target);
+        StudyPlanStore.saveTargetGpa(widget.username, target);
       } else {
-        StudyPlanStore.saveTargetScore(target);
+        StudyPlanStore.saveTargetScore(widget.username, target);
       }
     }
   }
@@ -529,9 +557,9 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
       _targetCredits = result;
       _creditsManual = !useSchool;
     });
-    if (!widget.data.demo) {
-      await StudyPlanStore.saveTargetCredits(result);
-      await StudyPlanStore.saveCreditsManual(!useSchool);
+    if (_canPersist) {
+      await StudyPlanStore.saveTargetCredits(widget.username, result);
+      await StudyPlanStore.saveCreditsManual(widget.username, !useSchool);
     }
   }
 

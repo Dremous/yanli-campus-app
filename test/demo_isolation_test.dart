@@ -90,9 +90,9 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
 
-    await StudyPlanStore.saveTargetGpa(4.2);
-    await StudyPlanStore.saveTargetCredits(123);
-    await StudyPlanStore.saveCreditsManual(true);
+    await StudyPlanStore.saveTargetGpa('2024001', 4.2);
+    await StudyPlanStore.saveTargetCredits('2024001', 123);
+    await StudyPlanStore.saveCreditsManual('2024001', true);
 
     final session = AppSession(profile: DemoData.profile, demo: true);
     await tester.pumpWidget(
@@ -110,7 +110,7 @@ void main() {
     await tester.ensureVisible(find.byType(TextField));
     await tester.enterText(find.byType(TextField), '4.4');
     await tester.pump();
-    var plan = await StudyPlanStore.read();
+    var plan = await StudyPlanStore.read('2024001');
     expect(plan.targetGpa, 4.2);
     expect(plan.targetCredits, 123);
     expect(plan.creditsManual, isTrue);
@@ -128,7 +128,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
     await tester.pumpAndSettle();
 
-    plan = await StudyPlanStore.read();
+    plan = await StudyPlanStore.read('2024001');
     expect(plan.targetGpa, 4.2);
     expect(plan.targetCredits, 123);
     expect(plan.creditsManual, isTrue);
@@ -147,9 +147,9 @@ void main() {
       profile: const Profile(xh: '2024001', xm: '真实同学'),
     );
     await ProfileStore.saveTermStart('2026-09-07');
-    await StudyPlanStore.saveTargetGpa(4.2);
-    await StudyPlanStore.saveTargetCredits(123);
-    await StudyPlanStore.saveCreditsManual(true);
+    await StudyPlanStore.saveTargetGpa('2024001', 4.2);
+    await StudyPlanStore.saveTargetCredits('2024001', 123);
+    await StudyPlanStore.saveCreditsManual('2024001', true);
     await CacheStore.saveSchedule('2024001', _cachedSchedule());
     await ElectricityStore.save(
       const ElectricityBinding(
@@ -181,7 +181,7 @@ void main() {
     expect(saved!.username, '2024001');
     expect(saved.xm, '真实同学');
     expect(saved.termStart, '2026-09-07');
-    final plan = await StudyPlanStore.read();
+    final plan = await StudyPlanStore.read('2024001');
     expect(plan.targetGpa, 4.2);
     expect(plan.targetCredits, 123);
     expect(plan.creditsManual, isTrue);
