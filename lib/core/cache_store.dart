@@ -87,6 +87,10 @@ class CacheStore {
           );
           await prefs.setString(_key(kind, username), encrypted);
           await prefs.remove(key);
+        } on LocalCipherUnavailable catch (error) {
+          // 主密钥暂不可用时保留旧明文缓存，等下次可用再迁移。
+          debugPrint('迁移旧缓存已暂停：$error');
+          return;
         } catch (error) {
           // 无法解析的旧缓存直接丢弃；加密失败则保留原值，下次再试。
           if (error is FormatException) await prefs.remove(key);
@@ -133,6 +137,9 @@ class CacheStore {
       );
       await prefs.setString(_key(kind, username), encrypted);
       await prefs.remove(_legacyKey(kind, username));
+    } on LocalCipherUnavailable catch (error) {
+      // 主密钥暂不可用时跳过写入，不改动已有密文。
+      debugPrint('本地主密钥暂不可用，跳过写入缓存：$error');
     } catch (error) {
       // 加密存储不可用时不影响本次刷新展示，只是下次打开没有缓存。
       debugPrint('保存加密缓存失败：$error');
@@ -155,6 +162,10 @@ class CacheStore {
         final decoded = jsonDecode(plain);
         if (decoded is! Map) throw const FormatException('缓存格式错误');
         return Map<String, dynamic>.from(decoded);
+      } on LocalCipherUnavailable catch (error) {
+        // 主密钥读取失败时不能把现有密文当成损坏缓存删除。
+        debugPrint('本地主密钥暂不可用，保留现有缓存：$error');
+        return null;
       } catch (error) {
         await prefs.remove(_key(kind, username));
         debugPrint('加密缓存损坏，已删除：$error');

@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yanli_campus/core/cache_store.dart';
+import 'package:yanli_campus/core/local_cipher.dart';
 import 'package:yanli_campus/core/profile_store.dart';
 import 'package:yanli_campus/core/secure_storage.dart';
 import 'package:yanli_campus/jwxt/client.dart';
@@ -16,6 +17,8 @@ void main() {
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
+    LocalCipher.resetKeyCacheForTesting();
+    LocalCipher.resetStorageOverridesForTesting();
   });
 
   test('登录会话 Cookie 可以加密读写和清除', () async {
@@ -309,5 +312,45 @@ void main() {
 
     expect(await CacheStore.readGrades('user-b'), isNull);
     expect(prefs.getString('jwxt_cache_v2_grades_user-b'), isNull);
+  });
+
+  test('主密钥读取失败时保留缓存密文，写入也会跳过，恢复后可读取', () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    LocalCipher.resetKeyCacheForTesting();
+    LocalCipher.resetStorageOverridesForTesting();
+    final original = GradeData(
+      records: const [],
+      totalCount: 7,
+      fetchedAt: DateTime(2027, 1, 2),
+    );
+    await CacheStore.saveGrades('u1', original);
+    final prefs = await SharedPreferences.getInstance();
+    const cacheKey = 'jwxt_cache_v2_grades_u1';
+    final before = prefs.getString(cacheKey);
+    expect(before, isNotEmpty);
+
+    LocalCipher.resetKeyCacheForTesting();
+    LocalCipher.readKeyOverrideForTesting = (_) async {
+      throw StateError('keychain unavailable');
+    };
+    expect(await CacheStore.readGrades('u1'), isNull);
+    expect(prefs.getString(cacheKey), before);
+
+    await CacheStore.saveGrades(
+      'u1',
+      GradeData(
+        records: const [],
+        totalCount: 99,
+        fetchedAt: DateTime(2027, 1, 3),
+      ),
+    );
+    expect(prefs.getString(cacheKey), before);
+
+    LocalCipher.resetKeyCacheForTesting();
+    LocalCipher.resetStorageOverridesForTesting();
+    final restored = await CacheStore.readGrades('u1');
+    expect(restored, isNotNull);
+    expect(restored!.totalCount, 7);
   });
 }

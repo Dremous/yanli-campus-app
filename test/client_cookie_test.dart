@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,8 +8,10 @@ import 'package:yanli_campus/jwxt/errors.dart';
 void main() {
   late HttpServer sameHostServer;
   late HttpServer otherHostServer;
+  late int otherRequests;
 
   setUp(() async {
+    otherRequests = 0;
     sameHostServer = await HttpServer.bind(InternetAddress.anyIPv4, 0);
     otherHostServer = await HttpServer.bind(InternetAddress.anyIPv4, 0);
 
@@ -20,6 +23,31 @@ void main() {
           HttpHeaders.locationHeader,
           'http://127.0.0.2:${otherHostServer.port}/target',
         );
+      } else if (path == '/cross-302-post' || path == '/cross-307-post') {
+        await request.drain<void>();
+        request.response.statusCode = path.contains('307')
+            ? HttpStatus.temporaryRedirect
+            : HttpStatus.found;
+        request.response.headers.set(
+          HttpHeaders.locationHeader,
+          'http://127.0.0.2:${otherHostServer.port}/target',
+        );
+      } else if (path == '/cross-headers') {
+        request.response.statusCode = HttpStatus.found;
+        request.response.headers.set(
+          HttpHeaders.locationHeader,
+          'http://127.0.0.2:${otherHostServer.port}/echo-headers',
+        );
+      } else if (path == '/same-307-post') {
+        await request.drain<void>();
+        request.response.statusCode = HttpStatus.temporaryRedirect;
+        request.response.headers.set(
+          HttpHeaders.locationHeader,
+          '/echo-post',
+        );
+      } else if (path == '/echo-post') {
+        final body = await utf8.decoder.bind(request).join();
+        request.response.write('${request.method}|$body');
       } else if (path == '/same-redirect') {
         request.response.statusCode = HttpStatus.found;
         request.response.headers.set(HttpHeaders.locationHeader, '/same');
@@ -38,13 +66,25 @@ void main() {
     });
 
     otherHostServer.listen((request) async {
-      request.response.headers.set(
-        HttpHeaders.setCookieHeader,
-        'EVIL=1; Path=/',
-      );
-      request.response.write(
-        request.headers.value(HttpHeaders.cookieHeader) ?? '',
-      );
+      otherRequests++;
+      final headers = <String, String>{};
+      request.headers.forEach((name, values) {
+        headers[name.toLowerCase()] = values.join(', ');
+      });
+      if (request.uri.path == '/echo-headers') {
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({'method': request.method, 'headers': headers}),
+        );
+      } else {
+        request.response.headers.set(
+          HttpHeaders.setCookieHeader,
+          'EVIL=1; Path=/',
+        );
+        request.response.write(
+          request.headers.value(HttpHeaders.cookieHeader) ?? '',
+        );
+      }
       await request.response.close();
     });
   });
@@ -110,5 +150,90 @@ void main() {
     await expectLater(client.get('ftp://127.0.0.1/file'), throwsA(matcher));
     await expectLater(client.get('javascript:alert(1)'), throwsA(matcher));
     await expectLater(client.get('/bad-redirect'), throwsA(matcher));
+  });
+
+  test('同主机不同端口不视为同源，不携带 Cookie', () async {
+    final client = JwxtClient(
+      baseUrl: 'http://127.0.0.1:${sameHostServer.port}',
+    )..importCookies({'JSESSIONID': 'secret'});
+    addTearDown(client.close);
+
+    final res = await client.get('http://127.0.0.1:${otherHostServer.port}/target');
+    expect(res.statusCode, 200);
+    expect(res.text, isEmpty);
+  });
+
+  test('跨主机 POST 重定向会被拒绝，表单内容不会发往目标站点', () async {
+    final client = JwxtClient(
+      baseUrl: 'http://127.0.0.1:${sameHostServer.port}',
+    );
+    addTearDown(client.close);
+    final matcher = isA<JwxtException>().having(
+      (e) => e.code,
+      'code',
+      'UNTRUSTED_REDIRECT',
+    );
+
+    for (final path in ['/cross-302-post', '/cross-307-post']) {
+      await expectLater(
+        client.postForm(path, {'username': 'u', 'password': 'secret'}),
+        throwsA(matcher),
+      );
+    }
+    expect(otherRequests, 0);
+  });
+
+  test('同源 307 重定向保留 POST 方法与表单内容', () async {
+    final client = JwxtClient(
+      baseUrl: 'http://127.0.0.1:${sameHostServer.port}',
+    );
+    addTearDown(client.close);
+
+    final res = await client.postForm('/same-307-post', {
+      'username': 'u',
+      'password': 'secret',
+    });
+    expect(res.statusCode, 200);
+    expect(res.text, startsWith('POST|'));
+    expect(res.text, contains('username=u'));
+    expect(res.text, contains('password=secret'));
+  });
+
+  test('跨主机 GET 重定向不转发敏感请求头', () async {
+    final client = JwxtClient(
+      baseUrl: 'http://127.0.0.1:${sameHostServer.port}',
+    )..importCookies({'JSESSIONID': 'secret'});
+    addTearDown(client.close);
+
+    final res = await client.get(
+      '/cross-headers',
+      headers: {
+        'Authorization': 'Bearer secret',
+        'Proxy-Authorization': 'Basic secret',
+        'Cookie': 'MANUAL=secret',
+        'Referer': 'https://jwxt.example/private',
+        'Origin': 'https://jwxt.example',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-Api-Key': 'secret',
+        'X-Csrf-Token': 'secret',
+        'Accept': 'application/json',
+      },
+    );
+    expect(res.statusCode, 200);
+    final decoded = jsonDecode(res.text) as Map<String, dynamic>;
+    final headers = (decoded['headers'] as Map).cast<String, dynamic>();
+    for (final name in [
+      'authorization',
+      'proxy-authorization',
+      'cookie',
+      'referer',
+      'origin',
+      'x-requested-with',
+      'x-api-key',
+      'x-csrf-token',
+    ]) {
+      expect(headers.containsKey(name), isFalse, reason: name);
+    }
+    expect(headers['accept'], 'application/json');
   });
 }

@@ -65,16 +65,41 @@ class JwxtClient {
     );
   }
 
+  static int _effectivePort(Uri uri) {
+    if (uri.hasPort) return uri.port;
+    return uri.scheme.toLowerCase() == 'https' ? 443 : 80;
+  }
+
+  bool _isSameOrigin(Uri a, Uri b) {
+    final schemeA = a.scheme.toLowerCase();
+    final schemeB = b.scheme.toLowerCase();
+    if (schemeA != schemeB) return false;
+    final hostA = a.host.toLowerCase();
+    final hostB = b.host.toLowerCase();
+    if (hostA.isEmpty || hostA != hostB) return false;
+    return _effectivePort(a) == _effectivePort(b);
+  }
+
   bool _allowsCookies(Uri uri) {
     final base = Uri.tryParse(baseUrl);
     if (base == null) return false;
     final scheme = base.scheme.toLowerCase();
     if (scheme != 'https' && scheme != 'http') return false;
-    final host = uri.host.toLowerCase();
-    return uri.scheme.toLowerCase() == scheme &&
-        host.isNotEmpty &&
-        host == base.host.toLowerCase();
+    if (uri.host.isEmpty) return false;
+    return _isSameOrigin(base, uri);
   }
+
+  static const _sensitiveHeaderNames = {
+    'authorization',
+    'proxy-authorization',
+    'cookie',
+    'referer',
+    'origin',
+    'x-api-key',
+    'x-auth-token',
+    'x-csrf-token',
+    'x-requested-with',
+  };
 
   void _ensureHttpScheme(Uri uri) {
     final scheme = uri.scheme.toLowerCase();
@@ -151,6 +176,9 @@ class JwxtClient {
     _ensureHttpScheme(uri);
     var verb = method.toUpperCase();
     var body = form == null ? null : Uri(queryParameters: form).query;
+    final activeHeaders = headers == null
+        ? <String, String>{}
+        : Map<String, String>.from(headers);
 
     try {
       for (var hop = 0; hop < 6; hop++) {
@@ -172,7 +200,7 @@ class JwxtClient {
         if (sendCookies && referer != null) {
           req.headers.set(HttpHeaders.refererHeader, referer);
         }
-        headers?.forEach((k, v) => req.headers.set(k, v));
+        activeHeaders.forEach((k, v) => req.headers.set(k, v));
         if (body != null) req.write(body);
 
         final res = await req.close().timeout(_timeout);
@@ -189,8 +217,22 @@ class JwxtClient {
               bytes: bytes,
             );
           }
-          uri = uri.resolve(location);
-          _ensureHttpScheme(uri);
+          final nextUri = uri.resolve(location);
+          _ensureHttpScheme(nextUri);
+          final sameOrigin = _isSameOrigin(uri, nextUri);
+          if (!sameOrigin && verb != 'GET' && verb != 'HEAD') {
+            throw JwxtException(
+              'UNTRUSTED_REDIRECT',
+              '教务系统重定向到其他站点，已拒绝提交内容',
+            );
+          }
+          if (!sameOrigin) {
+            activeHeaders.removeWhere(
+              (name, _) =>
+                  _sensitiveHeaderNames.contains(name.toLowerCase()),
+            );
+          }
+          uri = nextUri;
           if (res.statusCode == 303 ||
               (res.statusCode == 302 && verb == 'POST')) {
             verb = 'GET';
