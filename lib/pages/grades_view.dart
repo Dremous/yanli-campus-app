@@ -356,6 +356,8 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
   }
 
   Future<void> _loadSettings() async {
+    // 演示模式始终使用默认目标，不读取也不写入真实用户的学业规划设置。
+    if (widget.data.demo) return;
     final settings = await StudyPlanStore.read();
     if (!mounted) return;
     setState(() {
@@ -386,7 +388,7 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
 
   Future<void> _refreshCredits({bool silent = false}) async {
     final loader = widget.loadRequirement;
-    if (loader == null || _loadingCredits) return;
+    if (loader == null || _loadingCredits || widget.data.demo) return;
     setState(() {
       _loadingCredits = true;
       _creditsError = null;
@@ -463,10 +465,12 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
         _targetScore = target;
       }
     });
-    if (_metric == _PlanMetric.gpa) {
-      StudyPlanStore.saveTargetGpa(target);
-    } else {
-      StudyPlanStore.saveTargetScore(target);
+    if (!widget.data.demo) {
+      if (_metric == _PlanMetric.gpa) {
+        StudyPlanStore.saveTargetGpa(target);
+      } else {
+        StudyPlanStore.saveTargetScore(target);
+      }
     }
   }
 
@@ -525,8 +529,10 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
       _targetCredits = result;
       _creditsManual = !useSchool;
     });
-    await StudyPlanStore.saveTargetCredits(result);
-    await StudyPlanStore.saveCreditsManual(!useSchool);
+    if (!widget.data.demo) {
+      await StudyPlanStore.saveTargetCredits(result);
+      await StudyPlanStore.saveCreditsManual(!useSchool);
+    }
   }
 
   GradeProjection _projection() {

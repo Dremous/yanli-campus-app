@@ -4,9 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yanli_campus/app_session.dart';
 import 'package:yanli_campus/core/app_theme.dart';
+import 'package:yanli_campus/core/cache_store.dart';
 import 'package:yanli_campus/core/profile_store.dart';
 import 'package:yanli_campus/core/study_plan_store.dart';
 import 'package:yanli_campus/core/update_service.dart';
+import 'package:yanli_campus/electricity/electricity_models.dart';
+import 'package:yanli_campus/electricity/electricity_store.dart';
 import 'package:yanli_campus/jwxt/client.dart';
 import 'package:yanli_campus/jwxt/session_store.dart';
 import 'package:yanli_campus/models/models.dart';
@@ -22,6 +25,18 @@ class _ClosingClient extends JwxtClient {
   }
 }
 
+ScheduleData _emptySchedule() => ScheduleData(
+  semesters: const [],
+  days: const [],
+  sections: const [],
+  courses: const [],
+  empty: true,
+  warning: '',
+  termStartDate: '',
+  currentWeek: 0,
+  fetchedAt: DateTime(2026, 1, 1),
+);
+
 void main() {
   testWidgets('清除本地数据会关闭会话、清理身份与设置并返回登录页', (tester) async {
     tester.view.physicalSize = const Size(430, 900);
@@ -36,6 +51,18 @@ void main() {
     await ProfileStore.saveIdentity(username: '2024001', profile: profile);
     await SessionStore.saveCookies({'JSESSIONID': 'test-session'});
     await StudyPlanStore.saveTargetGpa(4.1);
+    await CacheStore.saveSchedule('2024001', _emptySchedule());
+    await CacheStore.saveSchedule('2024999', _emptySchedule());
+    await ElectricityStore.save(
+      const ElectricityBinding(
+        token: 'room-token',
+        projectId: 'project-1',
+        projectName: '东区',
+        roomId: 'room-1',
+        roomNo: '1#101',
+        topName: '东区',
+      ),
+    );
     client.onCookiesChanged = (_) {};
 
     final session = AppSession(
@@ -72,5 +99,8 @@ void main() {
     expect(await ProfileStore.read(), isNull);
     final plan = await StudyPlanStore.read();
     expect(plan.targetGpa, 3.5);
+    expect(await ElectricityStore.read(), isNull);
+    expect(await CacheStore.readSchedule('2024001'), isNull);
+    expect(await CacheStore.readSchedule('2024999'), isNull);
   });
 }

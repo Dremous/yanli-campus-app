@@ -7,6 +7,7 @@ import '../core/profile_store.dart';
 import '../core/study_plan_store.dart';
 import '../core/update_service.dart';
 import '../core/term.dart';
+import '../electricity/electricity_store.dart';
 import '../jwxt/errors.dart';
 import '../jwxt/session_store.dart';
 import '../models/demo_data.dart';
@@ -56,6 +57,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _restoreCache() async {
+    if (!widget.session.demo && !widget.session.remember) return;
     final localProfile = widget.session.demo ? null : await ProfileStore.read();
     if (widget.session.demo) {
       if (!mounted) return;
@@ -114,15 +116,19 @@ class _HomePageState extends State<HomePage> {
       if (!mounted || epoch != _dataEpoch) return;
       final isDemo = widget.session.demo || data.demo;
       if (!isDemo) {
-        await CacheStore.saveSchedule(widget.session.username, data);
-        if (!mounted || epoch != _dataEpoch) return;
         final profile = data.profile;
         if (profile != null && profile.xh.isNotEmpty) {
           widget.session.profile = profile;
-          await ProfileStore.saveIdentity(
-            username: widget.session.username,
-            profile: profile,
-          );
+        }
+        if (widget.session.remember) {
+          await CacheStore.saveSchedule(widget.session.username, data);
+          if (!mounted || epoch != _dataEpoch) return;
+          if (profile != null && profile.xh.isNotEmpty) {
+            await ProfileStore.saveIdentity(
+              username: widget.session.username,
+              profile: profile,
+            );
+          }
         }
       }
       if (!mounted || epoch != _dataEpoch) return;
@@ -186,7 +192,7 @@ class _HomePageState extends State<HomePage> {
         termStart: isCurrent ? _effectiveTermStart : '',
       );
       if (!mounted || epoch != _dataEpoch) return;
-      if (!widget.session.demo) {
+      if (!widget.session.demo && widget.session.remember) {
         await CacheStore.saveCalendar(widget.session.username, data);
       }
       if (!mounted || epoch != _dataEpoch) return;
@@ -227,7 +233,7 @@ class _HomePageState extends State<HomePage> {
       if (!mounted || epoch != _dataEpoch) return;
       final data = await widget.session.loadGrades();
       if (!mounted || epoch != _dataEpoch) return;
-      if (!widget.session.demo) {
+      if (!widget.session.demo && widget.session.remember) {
         await CacheStore.saveGrades(widget.session.username, data);
       }
       if (!mounted || epoch != _dataEpoch) return;
@@ -305,7 +311,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _saveTermStart(DateTime date) async {
     final text = formatDate(date);
-    if (!widget.session.demo) {
+    if (!widget.session.demo && widget.session.remember) {
       await ProfileStore.saveTermStart(text);
     }
     if (!mounted) return;
@@ -359,10 +365,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _clearLocalData() async {
-    final username = widget.session.username;
     await _disposeCurrentSession();
+    try {
+      await ElectricityStore.clear();
+    } catch (_) {
+      // 安全存储异常不阻塞其余本地数据的清理。
+    }
     await ProfileStore.clear();
-    if (username.isNotEmpty) await CacheStore.clearUser(username);
+    await CacheStore.clearAll();
     await StudyPlanStore.clear();
     if (!mounted) return;
     _resetLocalState();

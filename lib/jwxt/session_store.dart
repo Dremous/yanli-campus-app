@@ -15,6 +15,10 @@ class SessionStore {
       await clearCookies();
       return;
     }
+    await _writeCookies(cookies);
+  }
+
+  static Future<void> _writeCookies(Map<String, String> cookies) async {
     try {
       await secureStorage.write(key: _cookiesKey, value: jsonEncode(cookies));
     } catch (error) {
@@ -51,8 +55,14 @@ class SessionStore {
     final generation = _generation;
     _writeQueue = _writeQueue.then((_) async {
       if (generation != _generation) return;
-      await saveCookies(snapshot);
-    });
+      if (snapshot.isEmpty) {
+        // 不能在这里调用 clearCookies()：它会继续挂到当前 _writeQueue 上，
+        // 形成等待自身的死循环。空快照只需清空存储，并保留后续快照的写入顺序。
+        await _deleteCookies();
+        return;
+      }
+      await _writeCookies(snapshot);
+    }).catchError((Object _) {});
   }
 
   static Future<void> clearCookies() {

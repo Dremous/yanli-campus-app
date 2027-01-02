@@ -55,6 +55,22 @@ void main() {
     expect(await SessionStore.readCookies(), isEmpty);
   });
 
+  test('空 Cookie 快照可以清空存储且不会卡住后续写入与清除', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await SessionStore.saveCookies({'JSESSIONID': 'old'});
+
+    SessionStore.saveCookiesLater({});
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(await SessionStore.readCookies(), isEmpty);
+
+    SessionStore.saveCookiesLater({'JSESSIONID': 'new'});
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(await SessionStore.readCookies(), {'JSESSIONID': 'new'});
+
+    await SessionStore.clearCookies().timeout(const Duration(seconds: 2));
+    expect(await SessionStore.readCookies(), isEmpty);
+  });
+
   test('课表缓存往返不丢失课程与学期', () async {
     SharedPreferences.setMockInitialValues({});
     final data = ScheduleData(

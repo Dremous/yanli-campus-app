@@ -3,9 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yanli_campus/core/app_theme.dart';
+import 'package:yanli_campus/core/profile_store.dart';
 import 'package:yanli_campus/core/update_service.dart';
 import 'package:yanli_campus/jwxt/client.dart';
+import 'package:yanli_campus/jwxt/session_store.dart';
 import 'package:yanli_campus/models/models.dart';
+import 'package:yanli_campus/pages/home_page.dart';
 import 'package:yanli_campus/pages/login_page.dart';
 
 class _FakeJwxtClient extends JwxtClient {
@@ -82,5 +85,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(releaseClient.calls, greaterThan(0));
     expect(find.text('已是最新版本'), findsWidgets);
+  });
+
+  testWidgets('取消自动登录后不保存身份与 Cookie', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: LoginPage(clientFactory: () => _FakeJwxtClient()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(0), '2024001');
+    await tester.enterText(find.byType(TextField).at(1), 'password');
+    await tester.tap(find.text('自动登录'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '登录'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(tester.widget<HomePage>(find.byType(HomePage)).session.remember, isFalse);
+    expect(await ProfileStore.read(), isNull);
+    expect(await SessionStore.readCookies(), isEmpty);
   });
 }

@@ -104,6 +104,22 @@ class CacheStore {
     }
   }
 
+  /// 清除当前设备上所有学号的业务缓存，用于“清除本地数据”。
+  static Future<void> clearAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    final keys = prefs
+        .getKeys()
+        .where(
+          (key) =>
+              key.startsWith('${_prefix}_') ||
+              key.startsWith('${_legacyPrefix}_'),
+        )
+        .toList();
+    for (final key in keys) {
+      await prefs.remove(key);
+    }
+  }
+
   static Future<void> _writeJson(
     String kind,
     String username,

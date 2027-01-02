@@ -72,8 +72,8 @@ class _LoginPageState extends State<LoginPage> {
     final client = factory == null ? JwxtClient() : factory();
     try {
       final profile = await client.login(username, password);
-      await ProfileStore.saveIdentity(username: username, profile: profile);
       if (_remember) {
+        await ProfileStore.saveIdentity(username: username, profile: profile);
         await SessionStore.saveCookies(client.exportCookies());
         client.onCookiesChanged = SessionStore.saveCookiesLater;
       } else {
@@ -87,6 +87,7 @@ class _LoginPageState extends State<LoginPage> {
         profile: profile,
         client: client,
         username: username,
+        remember: _remember,
       );
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(

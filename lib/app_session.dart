@@ -11,6 +11,7 @@ class AppSession {
     this.demo = false,
     this.username = '',
     this.termStartOverride = '',
+    this.remember = true,
   });
 
   Profile profile;
@@ -18,6 +19,9 @@ class AppSession {
   final bool demo;
   final String username;
   String termStartOverride;
+
+  /// 关闭“自动登录”时不读写本机身份与业务缓存。
+  final bool remember;
 
   ScheduleData? schedule;
   GradeData? grades;
