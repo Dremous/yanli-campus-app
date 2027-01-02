@@ -7,6 +7,8 @@ import 'package:yanli_campus/app_session.dart';
 import 'package:yanli_campus/core/app_theme.dart';
 import 'package:yanli_campus/core/app_version.dart';
 import 'package:yanli_campus/core/update_service.dart';
+import 'package:yanli_campus/electricity/electricity_models.dart';
+import 'package:yanli_campus/electricity/electricity_store.dart';
 import 'package:yanli_campus/jwxt/session_store.dart';
 import 'package:yanli_campus/models/demo_data.dart';
 import 'package:yanli_campus/pages/home_page.dart';
@@ -22,6 +24,27 @@ void main() {
     expect(find.text('烟理校园'), findsOneWidget);
     expect(find.text('登录教务系统'), findsOneWidget);
     expect(find.text('自动登录'), findsOneWidget);
+  });
+
+  testWidgets('没有可恢复会话时清理遗留的电费绑定', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    await ElectricityStore.save(
+      const ElectricityBinding(
+        token: 'stale-room-token',
+        projectId: 'project-1',
+        projectName: '东区',
+        roomId: 'room-1',
+        roomNo: '1#101',
+        topName: '东区',
+      ),
+    );
+
+    await tester.pumpWidget(const YanliCampusApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('登录教务系统'), findsOneWidget);
+    expect(await ElectricityStore.read(), isNull);
   });
 
   testWidgets('有本地会话时直接进入主页，不等待网络', (tester) async {

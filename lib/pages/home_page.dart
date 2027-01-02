@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:material_ui/material_ui.dart';
 
 import '../app_session.dart';
@@ -49,6 +50,7 @@ class _HomePageState extends State<HomePage> {
   bool _electricityStarted = false;
   String _updateMessage = '';
   int _dataEpoch = 0;
+  bool _endingSession = false;
 
   @override
   void initState() {
@@ -59,62 +61,68 @@ class _HomePageState extends State<HomePage> {
   Future<void> _restoreCache() async {
     if (!widget.session.demo && !widget.session.remember) return;
     final epoch = _dataEpoch;
-    final localProfile = widget.session.demo ? null : await ProfileStore.read();
-    if (!mounted || epoch != _dataEpoch) return;
-    if (widget.session.demo) {
+    try {
+      final localProfile = widget.session.demo
+          ? null
+          : await ProfileStore.read();
+      if (!mounted || epoch != _dataEpoch) return;
+      if (widget.session.demo) {
+        setState(() {
+          _termStartOverride = '';
+          widget.session.termStartOverride = '';
+          _schedule = DemoData.schedule();
+          _scheduleTermStartDate = _schedule?.termStartDate ?? '';
+          _calendar = DemoData.calendar();
+          _calendarSemester =
+              _semesterValueFromCalendar(_calendar) ??
+              _schedule?.currentSemester?.value;
+          _grades = DemoData.grades();
+        });
+        return;
+      }
+
+      final username = widget.session.username;
+      final cachedSchedule = await CacheStore.readSchedule(username);
+      final cachedCalendar = await CacheStore.readCalendar(username);
+      final cachedGrades = await CacheStore.readGrades(username);
+      if (!mounted || epoch != _dataEpoch) return;
+      final applySchedule = _schedule == null && !_loadingSchedule;
+      final applyCalendar = _calendar == null && !_loadingCalendar;
+      final applyGrades = _grades == null && !_loadingGrades;
+      if (applySchedule) {
+        final cachedProfile = cachedSchedule?.profile;
+        if (cachedProfile != null && cachedProfile.xh.isNotEmpty) {
+          widget.session.profile = cachedProfile;
+        }
+      }
       setState(() {
-        _termStartOverride = '';
-        widget.session.termStartOverride = '';
-        _schedule = DemoData.schedule();
-        _scheduleTermStartDate = _schedule?.termStartDate ?? '';
-        _calendar = DemoData.calendar();
-        _calendarSemester =
+        if (_termStartOverride.isEmpty) {
+          _termStartOverride =
+              localProfile?.termStart ?? widget.session.termStartOverride;
+          widget.session.termStartOverride = _termStartOverride;
+        }
+        if (applySchedule) {
+          _schedule = cachedSchedule;
+          _scheduleTermStartDate =
+              cachedSchedule != null &&
+                  (cachedSchedule.currentSemester?.isCurrentAt(DateTime.now()) ??
+                      false)
+              ? cachedSchedule.termStartDate
+              : '';
+        }
+        if (applyCalendar) {
+          _calendar = cachedCalendar;
+        }
+        if (applyGrades) {
+          _grades = cachedGrades;
+        }
+        _calendarSemester ??=
             _semesterValueFromCalendar(_calendar) ??
             _schedule?.currentSemester?.value;
-        _grades = DemoData.grades();
       });
-      return;
+    } catch (error) {
+      debugPrint('恢复本地缓存失败：$error');
     }
-
-    final username = widget.session.username;
-    final cachedSchedule = await CacheStore.readSchedule(username);
-    final cachedCalendar = await CacheStore.readCalendar(username);
-    final cachedGrades = await CacheStore.readGrades(username);
-    if (!mounted || epoch != _dataEpoch) return;
-    final applySchedule = _schedule == null && !_loadingSchedule;
-    final applyCalendar = _calendar == null && !_loadingCalendar;
-    final applyGrades = _grades == null && !_loadingGrades;
-    if (applySchedule) {
-      final cachedProfile = cachedSchedule?.profile;
-      if (cachedProfile != null && cachedProfile.xh.isNotEmpty) {
-        widget.session.profile = cachedProfile;
-      }
-    }
-    setState(() {
-      if (_termStartOverride.isEmpty) {
-        _termStartOverride =
-            localProfile?.termStart ?? widget.session.termStartOverride;
-        widget.session.termStartOverride = _termStartOverride;
-      }
-      if (applySchedule) {
-        _schedule = cachedSchedule;
-        _scheduleTermStartDate =
-            cachedSchedule != null &&
-                (cachedSchedule.currentSemester?.isCurrentAt(DateTime.now()) ??
-                    false)
-            ? cachedSchedule.termStartDate
-            : '';
-      }
-      if (applyCalendar) {
-        _calendar = cachedCalendar;
-      }
-      if (applyGrades) {
-        _grades = cachedGrades;
-      }
-      _calendarSemester ??=
-          _semesterValueFromCalendar(_calendar) ??
-          _schedule?.currentSemester?.value;
-    });
   }
 
   Future<void> _loadSchedule({String? semester}) async {
@@ -162,17 +170,17 @@ class _HomePageState extends State<HomePage> {
         _loadingSchedule = false;
       });
     } on JwxtException catch (e) {
+      if (!mounted || epoch != _dataEpoch) return;
       if (e.code == 'SESSION_EXPIRED') {
         await _handleSessionExpired();
         return;
       }
-      if (!mounted) return;
       setState(() {
         _scheduleError = e.message;
         _loadingSchedule = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || epoch != _dataEpoch) return;
       setState(() {
         _scheduleError = '课表加载失败：$e';
         _loadingSchedule = false;
@@ -181,8 +189,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _loadCalendar({String? semester}) async {
-    if (_loadingCalendar) return;
+    if (_loadingCalendar || !mounted) return;
     final epoch = _dataEpoch;
+    final previousSemester = _calendarSemester;
     final target =
         semester ?? _calendarSemester ?? _schedule?.currentSemester?.value;
     setState(() {
@@ -211,25 +220,26 @@ class _HomePageState extends State<HomePage> {
         await CacheStore.saveCalendar(widget.session.username, data);
       }
       if (!mounted || epoch != _dataEpoch) return;
-      if (!mounted) return;
       setState(() {
         _calendar = data;
         _calendarSemester = _semesterValueFromCalendar(data) ?? target;
         _loadingCalendar = false;
       });
     } on JwxtException catch (e) {
+      if (!mounted || epoch != _dataEpoch) return;
       if (e.code == 'SESSION_EXPIRED') {
         await _handleSessionExpired();
         return;
       }
-      if (!mounted) return;
       setState(() {
+        _calendarSemester = previousSemester;
         _calendarError = e.message;
         _loadingCalendar = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || epoch != _dataEpoch) return;
       setState(() {
+        _calendarSemester = previousSemester;
         _calendarError = '校历加载失败：$e';
         _loadingCalendar = false;
       });
@@ -257,17 +267,17 @@ class _HomePageState extends State<HomePage> {
         _loadingGrades = false;
       });
     } on JwxtException catch (e) {
+      if (!mounted || epoch != _dataEpoch) return;
       if (e.code == 'SESSION_EXPIRED') {
         await _handleSessionExpired();
         return;
       }
-      if (!mounted) return;
       setState(() {
         _gradeError = e.message;
         _loadingGrades = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || epoch != _dataEpoch) return;
       setState(() {
         _gradeError = '成绩加载失败：$e';
         _loadingGrades = false;
@@ -286,10 +296,14 @@ class _HomePageState extends State<HomePage> {
       if (!mounted || epoch != _dataEpoch) return null;
       return data;
     } on JwxtException catch (e) {
+      if (!mounted || epoch != _dataEpoch) return null;
       if (e.code == 'SESSION_EXPIRED') {
         await _handleSessionExpired();
         return null;
       }
+      rethrow;
+    } catch (_) {
+      if (!mounted || epoch != _dataEpoch) return null;
       rethrow;
     }
   }
@@ -337,11 +351,30 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _disposeCurrentSession() async {
+    _endingSession = true;
     _dataEpoch++;
     final client = widget.session.client;
     client?.onCookiesChanged = null;
     widget.session.close();
-    await SessionStore.clearCookies();
+    if (!widget.session.demo) {
+      await SessionStore.clearCookies();
+    }
+  }
+
+  Future<void> _clearElectricityBinding() async {
+    try {
+      await ElectricityStore.clear();
+    } catch (error) {
+      debugPrint('清除电费绑定失败：$error');
+    }
+  }
+
+  Future<void> _runCleanup(Future<void> Function() task, String label) async {
+    try {
+      await task();
+    } catch (error) {
+      debugPrint('$label失败：$error');
+    }
   }
 
   void _resetLocalState() {
@@ -366,7 +399,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _handleSessionExpired() async {
+    if (_endingSession || !mounted) return;
     await _disposeCurrentSession();
+    await _clearElectricityBinding();
     if (!mounted) return;
     _resetLocalState();
     Navigator.of(context).pushReplacement(
@@ -381,16 +416,12 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _clearLocalData() async {
     // 演示模式只使用内存数据，不能清除真实账号在本机保存的身份与缓存。
-    if (widget.session.demo) return;
+    if (widget.session.demo || _endingSession) return;
     await _disposeCurrentSession();
-    try {
-      await ElectricityStore.clear();
-    } catch (_) {
-      // 安全存储异常不阻塞其余本地数据的清理。
-    }
-    await ProfileStore.clear();
-    await CacheStore.clearAll();
-    await StudyPlanStore.clear();
+    await _clearElectricityBinding();
+    await _runCleanup(ProfileStore.clear, '清除本机身份');
+    await _runCleanup(CacheStore.clearAll, '清除本地缓存');
+    await _runCleanup(StudyPlanStore.clear, '清除学业规划设置');
     if (!mounted) return;
     _resetLocalState();
     Navigator.of(context).pushReplacement(
@@ -421,10 +452,19 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted || _endingSession) return;
+    final demo = widget.session.demo;
     final username = widget.session.username;
     await _disposeCurrentSession();
-    if (username.isNotEmpty) await CacheStore.clearUser(username);
+    if (!demo) {
+      await _clearElectricityBinding();
+      if (username.isNotEmpty) {
+        await _runCleanup(
+          () => CacheStore.clearUser(username),
+          '清除本机缓存',
+        );
+      }
+    }
     if (!mounted) return;
     _resetLocalState();
     Navigator.of(context).pushReplacement(

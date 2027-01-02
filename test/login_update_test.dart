@@ -6,6 +6,8 @@ import 'package:yanli_campus/core/app_theme.dart';
 import 'package:yanli_campus/core/cache_store.dart';
 import 'package:yanli_campus/core/profile_store.dart';
 import 'package:yanli_campus/core/update_service.dart';
+import 'package:yanli_campus/electricity/electricity_models.dart';
+import 'package:yanli_campus/electricity/electricity_store.dart';
 import 'package:yanli_campus/jwxt/client.dart';
 import 'package:yanli_campus/jwxt/session_store.dart';
 import 'package:yanli_campus/models/models.dart';
@@ -149,6 +151,16 @@ void main() {
         fetchedAt: DateTime(2027, 1, 2),
       ),
     );
+    await ElectricityStore.save(
+      const ElectricityBinding(
+        token: 'old-room-token',
+        projectId: 'project-1',
+        projectName: '东区',
+        roomId: 'room-1',
+        roomNo: '1#101',
+        topName: '东区',
+      ),
+    );
 
     await tester.pumpWidget(
       MaterialApp(
@@ -170,5 +182,6 @@ void main() {
     expect(await SessionStore.readCookies(), isEmpty);
     expect(await CacheStore.readGrades('2024001'), isNull);
     expect(await CacheStore.readGrades('2024999'), isNull);
+    expect(await ElectricityStore.read(), isNull);
   });
 }

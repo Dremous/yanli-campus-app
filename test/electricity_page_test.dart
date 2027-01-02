@@ -77,6 +77,40 @@ ElectricityMeter _meter({
   );
 }
 
+ElectricityRoom _room({required String id, required String roomNo}) {
+  return ElectricityRoom(
+    id: id,
+    roomNo: roomNo,
+    projectId: 'p1',
+    projectName: '项目一',
+    topName: '东区',
+    account: '0',
+    remark: 'remark-$id',
+  );
+}
+
+class _RacingSearchClient extends ElectricityClient {
+  final pending = <String, Completer<List<ElectricityRoom>>>{};
+
+  @override
+  void close() {}
+
+  @override
+  Future<List<ElectricityProject>> searchProjects() async {
+    return const [ElectricityProject(id: 'p1', name: '项目一')];
+  }
+
+  @override
+  Future<List<ElectricityRoom>> searchRooms({
+    required String roomNo,
+    required String projectId,
+  }) {
+    final completer = Completer<List<ElectricityRoom>>();
+    pending[roomNo] = completer;
+    return completer.future;
+  }
+}
+
 Future<void> _pumpFrames(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
     await tester.pump(const Duration(milliseconds: 30));
@@ -151,5 +185,56 @@ void main() {
 
     expect(find.text('¥ 99.00'), findsWidgets);
     expect(find.text('¥ 12.34'), findsNothing);
+  });
+
+  testWidgets('连续查找宿舍时较早请求的迟到结果不会覆盖新结果', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    final fake = _RacingSearchClient();
+    await tester.pumpWidget(
+      MaterialApp(home: ElectricityPage(client: fake)),
+    );
+    await _pumpFrames(tester);
+
+    await tester.enterText(find.byType(TextField), '1#南-1-101');
+    await tester.tap(find.text('查找宿舍'));
+    await _pumpFrames(tester);
+    expect(fake.pending.keys, contains('1#南-1-101'));
+
+    await tester.enterText(find.byType(TextField), '2#北-2-202');
+    final field = tester.widget<TextField>(find.byType(TextField));
+    field.onSubmitted?.call('2#北-2-202');
+    await tester.pump();
+    expect(fake.pending.keys, contains('2#北-2-202'));
+
+    fake.pending['2#北-2-202']!.complete([
+      _room(id: 'r-new', roomNo: '2#北-2-202'),
+    ]);
+    await _pumpFrames(tester);
+    expect(
+      find.descendant(
+        of: find.byType(ListTile),
+        matching: find.text('2#北-2-202'),
+      ),
+      findsOneWidget,
+    );
+
+    fake.pending['1#南-1-101']!.complete([
+      _room(id: 'r-old', roomNo: '1#南-1-101'),
+    ]);
+    await _pumpFrames(tester);
+    expect(
+      find.descendant(
+        of: find.byType(ListTile),
+        matching: find.text('2#北-2-202'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('1#南-1-101'), findsNothing);
   });
 }

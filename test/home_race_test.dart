@@ -11,8 +11,14 @@ import 'package:yanli_campus/core/app_theme.dart';
 import 'package:yanli_campus/core/cache_store.dart';
 import 'package:yanli_campus/core/local_cipher.dart';
 import 'package:yanli_campus/core/profile_store.dart';
+import 'package:yanli_campus/electricity/electricity_models.dart';
+import 'package:yanli_campus/electricity/electricity_store.dart';
+import 'package:yanli_campus/jwxt/errors.dart';
+import 'package:yanli_campus/jwxt/session_store.dart';
 import 'package:yanli_campus/models/models.dart';
+import 'package:yanli_campus/pages/calendar_view.dart';
 import 'package:yanli_campus/pages/home_page.dart';
+import 'package:yanli_campus/pages/login_page.dart';
 import 'package:yanli_campus/pages/schedule_view.dart';
 
 class _GatedStorage extends TestFlutterSecureStoragePlatform {
@@ -109,6 +115,121 @@ class _CountingSession extends AppSession {
   }
 }
 
+Semester _testCurrentSemester() {
+  final current = currentAcademicSemester(DateTime.now());
+  final year = current.academicYearStart;
+  final isSecond = current.termNumber == 2;
+  return Semester(
+    value: current.value,
+    label: '$year-${year + 1}学年${isSecond ? '第二学期' : '第一学期'}',
+    selected: true,
+  );
+}
+
+Semester _testPreviousSemester() {
+  final current = currentAcademicSemester(DateTime.now());
+  final year = current.academicYearStart;
+  if (current.termNumber == 2) {
+    return Semester(
+      value: '$year|3',
+      label: '$year-${year + 1}学年第一学期',
+    );
+  }
+  return Semester(
+    value: '${year - 1}|12',
+    label: '${year - 1}-$year学年第二学期',
+  );
+}
+
+String _testCalendarTitle(Semester current) {
+  final year = current.academicYearStart;
+  final term = current.termNumber == 2 ? '第二' : '第一';
+  return '$year-${year + 1}学年$term学期教学周历';
+}
+
+class _CalendarSwitchSession extends AppSession {
+  _CalendarSwitchSession()
+    : super(
+        profile: const Profile(xh: '2024001', xm: '测试同学'),
+        username: '2024001',
+        remember: false,
+      );
+
+  final calendarLabels = <String?>[];
+  int calendarCalls = 0;
+
+  @override
+  Future<void> ensureLoggedIn() async {}
+
+  @override
+  Future<ScheduleData> loadSchedule({String? semester}) async {
+    final current = _testCurrentSemester();
+    final previous = _testPreviousSemester();
+    return ScheduleData(
+      semesters: [current, previous],
+      currentSemester: current,
+      days: const [DayInfo(index: 1, label: '周一', short: '一')],
+      sections: const [
+        Section(index: 1, label: '第1节', start: '08:00', end: '08:45'),
+      ],
+      courses: const [],
+      empty: true,
+      warning: '',
+      termStartDate: '2026-08-31',
+      currentWeek: 11,
+      fetchedAt: DateTime(2027, 1, 2),
+      profile: const Profile(xh: '2024001', xm: '测试同学'),
+    );
+  }
+
+  @override
+  Future<CalendarData> loadCalendar({
+    String? semesterLabel,
+    String? termStart,
+  }) async {
+    calendarCalls++;
+    calendarLabels.add(semesterLabel);
+    if (calendarCalls == 2) {
+      throw JwxtException('NETWORK', '校历加载失败');
+    }
+    return CalendarData(
+      kind: CalendarKind.table,
+      title: _testCalendarTitle(_testCurrentSemester()),
+      columns: const ['周次', '周一'],
+      rows: const [
+        ['第1周', '08/31'],
+      ],
+      termStartDate: '2026-08-31',
+    );
+  }
+}
+
+class _ExpiredRaceSession extends AppSession {
+  _ExpiredRaceSession()
+    : super(
+        profile: const Profile(xh: '2024001', xm: '测试同学'),
+        username: '2024001',
+        remember: false,
+      );
+
+  final gate = Completer<void>();
+  int ensureCalls = 0;
+  int closeCalls = 0;
+
+  @override
+  Future<void> ensureLoggedIn() async {
+    ensureCalls++;
+    await gate.future;
+    throw JwxtException('SESSION_EXPIRED', '登录状态已失效，请重新登录');
+  }
+
+  @override
+  void close() {
+    closeCalls++;
+    super.close();
+  }
+}
+
 void main() {
   testWidgets('启动缓存恢复不会覆盖正在加载的新课表', (tester) async {
     tester.view.physicalSize = const Size(430, 900);
@@ -198,5 +319,112 @@ void main() {
     final settled = tester.widget<ScheduleView>(find.byType(ScheduleView));
     expect(settled.loading, isFalse);
     expect(settled.data?.courses.single.name, '新课程');
+  });
+
+  testWidgets('校历切换学期失败后恢复原学期并保留旧内容', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    final session = _CalendarSwitchSession();
+    final current = _testCurrentSemester();
+    final previous = _testPreviousSemester();
+    final calendarTitle = _testCalendarTitle(current);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: HomePage(session: session),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scheduleView = tester.widget<ScheduleView>(
+      find.byType(ScheduleView, skipOffstage: false),
+    );
+    unawaited(scheduleView.onLoad());
+    await tester.pumpAndSettle();
+
+    var calendarView = tester.widget<CalendarView>(
+      find.byType(CalendarView, skipOffstage: false),
+    );
+    unawaited(calendarView.onRefresh());
+    await tester.pumpAndSettle();
+    expect(session.calendarLabels, [current.label]);
+    calendarView = tester.widget<CalendarView>(
+      find.byType(CalendarView, skipOffstage: false),
+    );
+    expect(calendarView.semester, current.value);
+    expect(calendarView.data?.title, calendarTitle);
+
+    unawaited(calendarView.onSemesterChanged(previous.value));
+    await tester.pumpAndSettle();
+    expect(session.calendarLabels.last, previous.label);
+    calendarView = tester.widget<CalendarView>(
+      find.byType(CalendarView, skipOffstage: false),
+    );
+    expect(calendarView.error, '校历加载失败');
+    expect(calendarView.semester, current.value);
+    expect(calendarView.data?.title, calendarTitle);
+    expect(calendarView.loading, isFalse);
+
+    unawaited(calendarView.onRefresh());
+    await tester.pumpAndSettle();
+    expect(session.calendarLabels.last, current.label);
+    calendarView = tester.widget<CalendarView>(
+      find.byType(CalendarView, skipOffstage: false),
+    );
+    expect(calendarView.error, isNull);
+    expect(calendarView.semester, current.value);
+  });
+
+  testWidgets('并发会话失效只关闭会话并跳转一次，同时清理电费绑定', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    SessionStore.resetForTesting();
+    await ElectricityStore.save(
+      const ElectricityBinding(
+        token: 'room-token',
+        projectId: 'project-1',
+        projectName: '东区',
+        roomId: 'room-1',
+        roomNo: '1#101',
+        topName: '东区',
+      ),
+    );
+
+    final session = _ExpiredRaceSession();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: HomePage(session: session),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scheduleView = tester.widget<ScheduleView>(
+      find.byType(ScheduleView, skipOffstage: false),
+    );
+    final calendarView = tester.widget<CalendarView>(
+      find.byType(CalendarView, skipOffstage: false),
+    );
+    unawaited(scheduleView.onLoad());
+    unawaited(calendarView.onRefresh());
+    await tester.pump();
+    expect(session.ensureCalls, 2);
+
+    session.gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(session.closeCalls, 1);
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
+    expect(await ElectricityStore.read(), isNull);
   });
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:material_ui/material_ui.dart';
 
 import 'app_session.dart';
@@ -5,6 +6,7 @@ import 'core/app_version.dart';
 import 'core/cache_store.dart';
 import 'core/profile_store.dart';
 import 'core/update_service.dart';
+import 'electricity/electricity_store.dart';
 import 'jwxt/client.dart';
 import 'jwxt/session_store.dart';
 import 'pages/home_page.dart';
@@ -33,38 +35,63 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _restore() async {
-    await CacheStore.migrateLegacyAll();
-    final cookies = await SessionStore.readCookies();
-    final localProfile = await ProfileStore.read();
+    JwxtClient? pendingClient;
+    try {
+      await CacheStore.migrateLegacyAll();
+      final cookies = await SessionStore.readCookies();
+      final localProfile = await ProfileStore.read();
 
-    if (cookies.isEmpty || localProfile == null) {
-      if (cookies.isNotEmpty) await SessionStore.clearCookies();
-      if (mounted) {
-        setState(() => _checking = false);
-        _scheduleUpdateCheck();
+      if (cookies.isEmpty || localProfile == null) {
+        if (cookies.isNotEmpty) await SessionStore.clearCookies();
+        await _clearElectricityBinding();
+        if (mounted) {
+          setState(() => _checking = false);
+          _scheduleUpdateCheck();
+        }
+        return;
       }
-      return;
-    }
 
-    final client = JwxtClient()
-      ..importCookies(cookies)
-      ..onCookiesChanged = SessionStore.saveCookiesLater;
-    final session = AppSession(
-      profile: localProfile.profile,
-      client: client,
-      username: localProfile.username,
-      termStartOverride: localProfile.termStart,
-    );
+      final client = JwxtClient()
+        ..importCookies(cookies)
+        ..onCookiesChanged = SessionStore.saveCookiesLater;
+      pendingClient = client;
+      final session = AppSession(
+        profile: localProfile.profile,
+        client: client,
+        username: localProfile.username,
+        termStartOverride: localProfile.termStart,
+      );
 
-    if (!mounted) {
-      client.close();
-      return;
+      if (!mounted) {
+        client.close();
+        return;
+      }
+      setState(() {
+        _session = session;
+        _checking = false;
+      });
+      pendingClient = null;
+      _scheduleUpdateCheck();
+    } catch (error) {
+      pendingClient?.onCookiesChanged = null;
+      pendingClient?.close();
+      debugPrint('恢复本地会话失败：$error');
+      await _clearElectricityBinding();
+      if (!mounted) return;
+      setState(() {
+        _session = null;
+        _checking = false;
+      });
+      _scheduleUpdateCheck();
     }
-    setState(() {
-      _session = session;
-      _checking = false;
-    });
-    _scheduleUpdateCheck();
+  }
+
+  Future<void> _clearElectricityBinding() async {
+    try {
+      await ElectricityStore.clear();
+    } catch (error) {
+      debugPrint('清除电费绑定失败：$error');
+    }
   }
 
   void _scheduleUpdateCheck() {

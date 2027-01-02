@@ -4,6 +4,7 @@ import '../app_session.dart';
 import '../core/cache_store.dart';
 import '../core/profile_store.dart';
 import '../core/update_service.dart';
+import '../electricity/electricity_store.dart';
 import '../jwxt/client.dart';
 import '../jwxt/errors.dart';
 import '../jwxt/session_store.dart';
@@ -79,8 +80,21 @@ class _LoginPageState extends State<LoginPage> {
         client.onCookiesChanged = SessionStore.saveCookiesLater;
       } else {
         await SessionStore.clearCookies();
-        await ProfileStore.clear();
-        await CacheStore.clearAll();
+        try {
+          await ProfileStore.clear();
+        } catch (_) {
+          // 清理失败不阻塞登录流程。
+        }
+        try {
+          await CacheStore.clearAll();
+        } catch (_) {
+          // 清理失败不阻塞登录流程。
+        }
+        try {
+          await ElectricityStore.clear();
+        } catch (_) {
+          // 清理失败不阻塞登录流程。
+        }
       }
       if (!mounted) {
         client.close();

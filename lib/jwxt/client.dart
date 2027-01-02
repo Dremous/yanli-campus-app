@@ -220,12 +220,15 @@ class JwxtClient {
           final nextUri = uri.resolve(location);
           _ensureHttpScheme(nextUri);
           final sameOrigin = _isSameOrigin(uri, nextUri);
-          if (!sameOrigin && verb != 'GET' && verb != 'HEAD') {
+          if (!sameOrigin &&
+              (body != null || (verb != 'GET' && verb != 'HEAD'))) {
+            await _drainResponse(res);
             throw JwxtException(
               'UNTRUSTED_REDIRECT',
               '教务系统重定向到其他站点，已拒绝提交内容',
             );
           }
+          await _drainResponse(res);
           if (!sameOrigin) {
             activeHeaders.removeWhere(
               (name, _) =>
@@ -258,6 +261,14 @@ class JwxtClient {
     }
 
     throw JwxtException('TOO_MANY_REDIRECTS', '教务系统重定向次数过多');
+  }
+
+  Future<void> _drainResponse(HttpClientResponse res) async {
+    try {
+      await res.drain<void>().timeout(_timeout);
+    } catch (_) {
+      // 丢弃重定向响应体仅用于释放连接，读取失败不影响后续跳转。
+    }
   }
 
   Future<Uint8List> _readBytes(HttpClientResponse res) async {

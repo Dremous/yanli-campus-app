@@ -40,6 +40,8 @@ class _ElectricityPageState extends State<ElectricityPage>
   bool _searchingRooms = false;
   bool _bindingRoom = false;
   bool _loadingMeters = false;
+  int _projectsRequestId = 0;
+  int _roomsRequestId = 0;
   int _metersRequestId = 0;
   bool _sessionInvalid = false;
   String? _error;
@@ -98,13 +100,14 @@ class _ElectricityPageState extends State<ElectricityPage>
 
   Future<void> _loadProjects() async {
     if (widget.demo) return;
+    final requestId = ++_projectsRequestId;
     setState(() {
       _loadingProjects = true;
       _error = null;
     });
     try {
       final projects = await _client.searchProjects();
-      if (!mounted) return;
+      if (!mounted || requestId != _projectsRequestId) return;
       setState(() {
         _projects = projects;
         _projectId =
@@ -112,7 +115,7 @@ class _ElectricityPageState extends State<ElectricityPage>
         _loadingProjects = false;
       });
     } on ElectricityException catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestId != _projectsRequestId) return;
       setState(() {
         _error = e.message;
         _loadingProjects = false;
@@ -130,6 +133,8 @@ class _ElectricityPageState extends State<ElectricityPage>
       setState(() => _error = '请先选择项目');
       return;
     }
+    final requestId = ++_roomsRequestId;
+    final projectId = _projectId!;
     setState(() {
       _searchingRooms = true;
       _error = null;
@@ -138,16 +143,16 @@ class _ElectricityPageState extends State<ElectricityPage>
     try {
       final rooms = await _client.searchRooms(
         roomNo: query,
-        projectId: _projectId!,
+        projectId: projectId,
       );
-      if (!mounted) return;
+      if (!mounted || requestId != _roomsRequestId) return;
       setState(() {
         _rooms = rooms;
         _searchingRooms = false;
         if (rooms.isEmpty) _error = '没有找到这个宿舍，请核对宿舍号';
       });
     } on ElectricityException catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestId != _roomsRequestId) return;
       setState(() {
         _error = e.message;
         _searchingRooms = false;
@@ -166,10 +171,12 @@ class _ElectricityPageState extends State<ElectricityPage>
       await ElectricityStore.save(binding);
       if (!mounted) return;
       setState(() {
+        _roomsRequestId++;
         _metersRequestId++;
         _binding = binding;
         _bindingRoom = false;
         _rooms = const [];
+        _searchingRooms = false;
         _meters = const [];
         _loadingMeters = false;
       });
@@ -250,11 +257,13 @@ class _ElectricityPageState extends State<ElectricityPage>
     await ElectricityStore.clear();
     if (!mounted) return;
     setState(() {
+      _roomsRequestId++;
       _metersRequestId++;
       _binding = null;
       _meters = const [];
       _loadingMeters = false;
       _rooms = const [];
+      _searchingRooms = false;
       _error = null;
       _lastUpdated = null;
       _sessionInvalid = false;
@@ -550,9 +559,11 @@ class _ElectricityPageState extends State<ElectricityPage>
                         ),
                     ],
                     onChanged: (value) {
+                      _roomsRequestId++;
                       setState(() {
                         _projectId = value;
                         _rooms = const [];
+                        _searchingRooms = false;
                         _error = null;
                       });
                     },

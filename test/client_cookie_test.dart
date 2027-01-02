@@ -23,11 +23,19 @@ void main() {
           HttpHeaders.locationHeader,
           'http://127.0.0.2:${otherHostServer.port}/target',
         );
-      } else if (path == '/cross-302-post' || path == '/cross-307-post') {
+      } else if (path == '/cross-307-post' || path == '/cross-307-get-body') {
         await request.drain<void>();
-        request.response.statusCode = path.contains('307')
+        request.response.statusCode =
+            path == '/cross-307-get-body' || path.contains('307')
             ? HttpStatus.temporaryRedirect
             : HttpStatus.found;
+        request.response.headers.set(
+          HttpHeaders.locationHeader,
+          'http://127.0.0.2:${otherHostServer.port}/target',
+        );
+      } else if (path == '/cross-302-post') {
+        await request.drain<void>();
+        request.response.statusCode = HttpStatus.found;
         request.response.headers.set(
           HttpHeaders.locationHeader,
           'http://127.0.0.2:${otherHostServer.port}/target',
@@ -180,6 +188,28 @@ void main() {
         throwsA(matcher),
       );
     }
+    expect(otherRequests, 0);
+  });
+
+  test('带表单请求体的 GET 跨主机重定向会被拒绝', () async {
+    final client = JwxtClient(
+      baseUrl: 'http://127.0.0.1:${sameHostServer.port}',
+    );
+    addTearDown(client.close);
+    final matcher = isA<JwxtException>().having(
+      (e) => e.code,
+      'code',
+      'UNTRUSTED_REDIRECT',
+    );
+
+    await expectLater(
+      client.request(
+        '/cross-307-get-body',
+        method: 'GET',
+        form: {'token': 'secret'},
+      ),
+      throwsA(matcher),
+    );
     expect(otherRequests, 0);
   });
 

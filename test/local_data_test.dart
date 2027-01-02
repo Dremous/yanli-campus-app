@@ -104,4 +104,57 @@ void main() {
     expect(await CacheStore.readSchedule('2024001'), isNull);
     expect(await CacheStore.readSchedule('2024999'), isNull);
   });
+
+  testWidgets('退出登录会清理电费绑定与当前账号缓存', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    SessionStore.resetForTesting();
+
+    final client = _ClosingClient();
+    const profile = Profile(xh: '2024001', xm: '测试同学');
+    await ProfileStore.saveIdentity(username: '2024001', profile: profile);
+    await SessionStore.saveCookies({'JSESSIONID': 'test-session'});
+    await CacheStore.saveSchedule('2024001', _emptySchedule());
+    await ElectricityStore.save(
+      const ElectricityBinding(
+        token: 'room-token',
+        projectId: 'project-1',
+        projectName: '东区',
+        roomId: 'room-1',
+        roomNo: '1#101',
+        topName: '东区',
+      ),
+    );
+
+    final session = AppSession(
+      profile: profile,
+      client: client,
+      username: '2024001',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: HomePage(session: session),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.person_outline));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('退出登录'));
+    await tester.tap(find.text('退出登录'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '退出'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(client.closed, isTrue);
+    expect(await ElectricityStore.read(), isNull);
+    expect(await SessionStore.readCookies(), isEmpty);
+    expect(await CacheStore.readSchedule('2024001'), isNull);
+  });
 }
