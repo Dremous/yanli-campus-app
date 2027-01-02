@@ -46,11 +46,11 @@ class _ScheduleViewState extends State<ScheduleView> {
       final oldSemester = oldWidget.data?.currentSemester?.value;
       final newSemester = widget.data?.currentSemester?.value;
       _syncFromData(resetWeek: oldSemester != newSemester);
-    } else if (!widget.loading && oldWidget.loading) {
-      // 学期切换失败或没有返回新数据时，把下拉框恢复到当前实际展示的学期。
-      _syncFromData(resetWeek: false);
     } else if (widget.termStartOverride != oldWidget.termStartOverride) {
       _syncFromData(resetWeek: true);
+    } else if (!widget.loading) {
+      // 学期切换失败或没有返回新数据时，把下拉框恢复到实际展示的学期。
+      _syncFromData(resetWeek: false);
     }
   }
 
