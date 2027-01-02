@@ -27,6 +27,7 @@ class _ClosingClient extends JwxtClient {
 
 ScheduleData _emptySchedule() => ScheduleData(
   semesters: const [],
+  currentSemester: null,
   days: const [],
   sections: const [],
   courses: const [],
