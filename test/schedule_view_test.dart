@@ -5,6 +5,50 @@ import 'package:yanli_campus/core/term.dart';
 import 'package:yanli_campus/models/models.dart';
 import 'package:yanli_campus/pages/schedule_view.dart';
 
+class _ScheduleHost extends StatefulWidget {
+  const _ScheduleHost({super.key, required this.initial});
+
+  final ScheduleData initial;
+
+  @override
+  State<_ScheduleHost> createState() => _ScheduleHostState();
+}
+
+class _ScheduleHostState extends State<_ScheduleHost> {
+  late ScheduleData _data = widget.initial;
+  bool _loading = false;
+  String? _error;
+  String? lastSemester;
+
+  Future<void> _load({String? semester}) async {
+    lastSemester = semester;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _error = '该学期课表加载失败';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScheduleView(
+      data: _data,
+      loading: _loading,
+      error: _error,
+      termStartOverride: '',
+      onLoad: _load,
+      onRetry: () {
+        _load();
+      },
+    );
+  }
+}
+
 void main() {
   final now = DateTime.now();
   final current = currentAcademicSemester(now);
@@ -145,5 +189,43 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('09:00'), findsOneWidget);
+  });
+
+  testWidgets('学期切换失败后下拉框恢复到当前展示学期，重试也使用该学期', (tester) async {
+    tester.view.physicalSize = const Size(900, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final hostKey = GlobalKey<_ScheduleHostState>();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: _ScheduleHost(
+            key: hostKey,
+            initial: scheduleFor(currentSemester, currentStart),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(previous.label).last);
+    await tester.pumpAndSettle();
+
+    expect(hostKey.currentState!.lastSemester, previous.value);
+    expect(find.text('该学期课表加载失败'), findsOneWidget);
+    final dropdown = tester.widget<DropdownButton<String>>(
+      find.byType(DropdownButton<String>),
+    );
+    expect(dropdown.value, currentSemester.value);
+
+    hostKey.currentState!.lastSemester = null;
+    await tester.tap(find.widgetWithText(TextButton, '重试'));
+    await tester.pumpAndSettle();
+    expect(hostKey.currentState!.lastSemester, currentSemester.value);
   });
 }

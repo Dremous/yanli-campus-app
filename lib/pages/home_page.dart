@@ -58,9 +58,10 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _restoreCache() async {
     if (!widget.session.demo && !widget.session.remember) return;
+    final epoch = _dataEpoch;
     final localProfile = widget.session.demo ? null : await ProfileStore.read();
+    if (!mounted || epoch != _dataEpoch) return;
     if (widget.session.demo) {
-      if (!mounted) return;
       setState(() {
         _termStartOverride = '';
         widget.session.termStartOverride = '';
@@ -79,31 +80,47 @@ class _HomePageState extends State<HomePage> {
     final cachedSchedule = await CacheStore.readSchedule(username);
     final cachedCalendar = await CacheStore.readCalendar(username);
     final cachedGrades = await CacheStore.readGrades(username);
-    if (!mounted) return;
-    final cachedProfile = cachedSchedule?.profile;
-    if (cachedProfile != null && cachedProfile.xh.isNotEmpty) {
-      widget.session.profile = cachedProfile;
+    if (!mounted || epoch != _dataEpoch) return;
+    final applySchedule = _schedule == null && !_loadingSchedule;
+    final applyCalendar = _calendar == null && !_loadingCalendar;
+    final applyGrades = _grades == null && !_loadingGrades;
+    if (applySchedule) {
+      final cachedProfile = cachedSchedule?.profile;
+      if (cachedProfile != null && cachedProfile.xh.isNotEmpty) {
+        widget.session.profile = cachedProfile;
+      }
     }
     setState(() {
-      _termStartOverride =
-          localProfile?.termStart ?? widget.session.termStartOverride;
-      widget.session.termStartOverride = _termStartOverride;
-      _schedule = cachedSchedule;
-      _scheduleTermStartDate =
-          cachedSchedule != null &&
-              (cachedSchedule.currentSemester?.isCurrentAt(DateTime.now()) ??
-                  false)
-          ? cachedSchedule.termStartDate
-          : '';
-      _calendar = cachedCalendar;
-      _calendarSemester =
-          _semesterValueFromCalendar(_calendar) ??
-          cachedSchedule?.currentSemester?.value;
-      _grades = cachedGrades;
+      if (_termStartOverride.isEmpty) {
+        _termStartOverride =
+            localProfile?.termStart ?? widget.session.termStartOverride;
+        widget.session.termStartOverride = _termStartOverride;
+      }
+      if (applySchedule) {
+        _schedule = cachedSchedule;
+        _scheduleTermStartDate =
+            cachedSchedule != null &&
+                (cachedSchedule.currentSemester?.isCurrentAt(DateTime.now()) ??
+                    false)
+            ? cachedSchedule.termStartDate
+            : '';
+      }
+      if (applyCalendar) {
+        _calendar = cachedCalendar;
+      }
+      if (applyGrades) {
+        _grades = cachedGrades;
+      }
+      if (_calendarSemester == null) {
+        _calendarSemester =
+            _semesterValueFromCalendar(_calendar) ??
+            _schedule?.currentSemester?.value;
+      }
     });
   }
 
   Future<void> _loadSchedule({String? semester}) async {
+    if (_loadingSchedule || !mounted) return;
     final epoch = _dataEpoch;
     setState(() {
       _loadingSchedule = true;

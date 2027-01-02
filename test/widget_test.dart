@@ -10,6 +10,7 @@ import 'package:yanli_campus/core/update_service.dart';
 import 'package:yanli_campus/jwxt/session_store.dart';
 import 'package:yanli_campus/models/demo_data.dart';
 import 'package:yanli_campus/pages/home_page.dart';
+import 'package:yanli_campus/pages/login_page.dart';
 import 'package:yanli_campus/pages/personal_info_page.dart';
 
 void main() {
@@ -128,5 +129,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('检查更新'), findsOneWidget);
     expect(find.text(appVersion), findsOneWidget);
+  });
+
+  testWidgets('退出登录只弹出一次确认框并返回登录页', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    SessionStore.resetForTesting();
+
+    final session = AppSession(profile: DemoData.profile, demo: true);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: HomePage(session: session),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.person_outline));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('退出登录'));
+    await tester.tap(find.text('退出登录'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '退出'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(LoginPage), findsOneWidget);
   });
 }

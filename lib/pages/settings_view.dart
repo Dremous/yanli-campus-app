@@ -271,7 +271,7 @@ class SettingsView extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
                 OutlinedButton.icon(
-                  onPressed: () => _confirmLogout(context),
+                  onPressed: () => onLogout(),
                   icon: const Icon(Icons.logout),
                   label: const Text('退出登录'),
                   style: OutlinedButton.styleFrom(
@@ -335,27 +335,6 @@ class SettingsView extends StatelessWidget {
       ),
     );
     if (ok == true) await onClear();
-  }
-
-  Future<void> _confirmLogout(BuildContext context) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('退出登录'),
-        content: const Text('将关闭当前会话并返回登录页。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('退出'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) await onLogout();
   }
 }
 
