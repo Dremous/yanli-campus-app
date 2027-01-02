@@ -15,7 +15,7 @@ class _ScheduleHost extends StatefulWidget {
 }
 
 class _ScheduleHostState extends State<_ScheduleHost> {
-  late ScheduleData _data = widget.initial;
+  late final ScheduleData _data = widget.initial;
   bool _loading = false;
   String? _error;
   String? lastSemester;

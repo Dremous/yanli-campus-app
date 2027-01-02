@@ -111,11 +111,9 @@ class _HomePageState extends State<HomePage> {
       if (applyGrades) {
         _grades = cachedGrades;
       }
-      if (_calendarSemester == null) {
-        _calendarSemester =
-            _semesterValueFromCalendar(_calendar) ??
-            _schedule?.currentSemester?.value;
-      }
+      _calendarSemester ??=
+          _semesterValueFromCalendar(_calendar) ??
+          _schedule?.currentSemester?.value;
     });
   }
 
