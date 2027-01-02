@@ -475,7 +475,7 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
   }
 
   Future<void> _editTargetCredits() async {
-    final controller = TextEditingController(text: _number(_targetCredits, 1));
+    var input = _number(_targetCredits, 1);
     final school = _schoolCredits;
     final result = await showDialog<double>(
       context: context,
@@ -485,9 +485,10 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              controller: controller,
+            TextFormField(
+              initialValue: input,
               autofocus: true,
+              onChanged: (value) => input = value,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -513,7 +514,7 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
           ),
           FilledButton(
             onPressed: () {
-              final value = double.tryParse(controller.text.trim());
+              final value = double.tryParse(input.trim());
               if (value == null || value <= 0 || value > 400) return;
               Navigator.pop(ctx, value);
             },
@@ -522,7 +523,6 @@ class _StudyPlanCardState extends State<_StudyPlanCard> {
         ],
       ),
     );
-    controller.dispose();
     if (result == null || !mounted) return;
     final useSchool = school != null && (result - school).abs() < 0.0001;
     setState(() {
