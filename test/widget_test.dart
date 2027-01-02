@@ -13,6 +13,7 @@ import 'package:yanli_campus/electricity/electricity_models.dart';
 import 'package:yanli_campus/electricity/electricity_store.dart';
 import 'package:yanli_campus/jwxt/session_store.dart';
 import 'package:yanli_campus/models/demo_data.dart';
+import 'package:yanli_campus/models/models.dart';
 import 'package:yanli_campus/pages/home_page.dart';
 import 'package:yanli_campus/pages/login_page.dart';
 import 'package:yanli_campus/pages/personal_info_page.dart';
