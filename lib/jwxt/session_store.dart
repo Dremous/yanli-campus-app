@@ -49,6 +49,12 @@ class SessionStore {
   static Future<void> _writeQueue = Future<void>.value();
   static int _generation = 0;
 
+  @visibleForTesting
+  static void resetForTesting() {
+    _writeQueue = Future<void>.value();
+    _generation = 0;
+  }
+
   /// 串行写回轮换后的 Cookie，避免并发响应互相覆盖。
   static void saveCookiesLater(Map<String, String> cookies) {
     final snapshot = Map<String, String>.from(cookies);

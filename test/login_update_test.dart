@@ -95,6 +95,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
+    SessionStore.resetForTesting();
 
     await tester.pumpWidget(
       MaterialApp(
@@ -124,6 +125,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
+    SessionStore.resetForTesting();
 
     await ProfileStore.saveIdentity(
       username: '2024001',
@@ -161,10 +163,8 @@ void main() {
     await tester.tap(find.text('自动登录'));
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, '登录'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
 
-    expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.byType(HomePage), findsOneWidget);
     expect(await ProfileStore.read(), isNull);
     expect(await SessionStore.readCookies(), isEmpty);
