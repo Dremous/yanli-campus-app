@@ -140,8 +140,10 @@ Future<ScheduleData> loadSchedule(
     final parsed = parseSchedule(pageHtml);
     final currentSemester =
         target ?? (semesters.isNotEmpty ? semesters.first : null);
+    final isCurrentSemester =
+        currentSemester?.isCurrentAt(DateTime.now()) ?? false;
 
-    var termStart = termStartOverride ?? '';
+    var termStart = isCurrentSemester ? (termStartOverride ?? '') : '';
     if (termStart.isEmpty) {
       try {
         final cal = await fetchCalendar(
@@ -155,7 +157,9 @@ Future<ScheduleData> loadSchedule(
     }
 
     final start = termStart.isEmpty ? null : parseDate(termStart);
-    final currentWeek = start == null ? 0 : weekOfTerm(start);
+    final currentWeek = isCurrentSemester && start != null
+        ? weekOfTerm(start)
+        : 0;
 
     return ScheduleData(
       semesters: semesters,
@@ -286,7 +290,8 @@ Future<ScheduleData?> _loadScheduleV9(
     studentStatus: mergeText(student?.studentStatus, profile?.studentStatus),
   );
 
-  var termStart = termStartOverride ?? '';
+  final isCurrentSemester = selected.isCurrentAt(DateTime.now());
+  var termStart = isCurrentSemester ? (termStartOverride ?? '') : '';
   if (termStart.isEmpty) {
     termStart = _knownTermStart(selected) ?? '';
   }
@@ -303,7 +308,9 @@ Future<ScheduleData?> _loadScheduleV9(
   }
 
   final start = termStart.isEmpty ? null : parseDate(termStart);
-  final currentWeek = start == null ? 0 : weekOfTerm(start);
+  final currentWeek = isCurrentSemester && start != null
+      ? weekOfTerm(start)
+      : 0;
 
   return ScheduleData(
     semesters: semesters,

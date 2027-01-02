@@ -46,6 +46,8 @@ class _ScheduleViewState extends State<ScheduleView> {
       final oldSemester = oldWidget.data?.currentSemester?.value;
       final newSemester = widget.data?.currentSemester?.value;
       _syncFromData(resetWeek: oldSemester != newSemester);
+    } else if (widget.termStartOverride != oldWidget.termStartOverride) {
+      _syncFromData(resetWeek: true);
     }
   }
 
@@ -55,7 +57,7 @@ class _ScheduleViewState extends State<ScheduleView> {
     final current = _weekNow(data);
     final maxWeek = _maxWeek(data, current);
     final nextWeek = resetWeek
-        ? current
+        ? (current > 0 ? current : 1)
         : (_week < 1 ? 1 : (_week > maxWeek ? maxWeek : _week));
     final visible = _visibleSemesters(data);
     final currentSemester = data.currentSemester?.value;
@@ -67,13 +69,23 @@ class _ScheduleViewState extends State<ScheduleView> {
     });
   }
 
+  bool _isCurrentSemester(ScheduleData data) =>
+      data.currentSemester?.isCurrentAt(DateTime.now()) ?? false;
+
+  /// 仅当前学期返回真实周次；历史学期返回 0，不显示“本周”标记。
   int _weekNow(ScheduleData data) {
+    if (!_isCurrentSemester(data)) return 0;
     final text = widget.termStartOverride.isNotEmpty
         ? widget.termStartOverride
         : data.termStartDate;
     final start = parseDate(text);
-    if (start != null) return weekOfTerm(start);
-    return data.currentWeek > 0 ? data.currentWeek : 1;
+    final raw = start != null
+        ? weekOfTerm(start)
+        : (data.currentWeek > 0 ? data.currentWeek : 1);
+    final max = _maxWeek(data, raw);
+    if (raw < 1) return 1;
+    if (raw > max) return max;
+    return raw;
   }
 
   int _maxWeek(ScheduleData data, int current) {
@@ -233,7 +245,7 @@ class _ScheduleViewState extends State<ScheduleView> {
               : (semesters.isEmpty ? null : semesters.first.value));
     final maxWeek = _maxWeek(data, currentWeek);
     final start = parseDate(
-      widget.termStartOverride.isNotEmpty
+      _isCurrentSemester(data) && widget.termStartOverride.isNotEmpty
           ? widget.termStartOverride
           : data.termStartDate,
     );
@@ -299,7 +311,7 @@ class _ScheduleViewState extends State<ScheduleView> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                if (_week == currentWeek) ...[
+                if (currentWeek > 0 && _week == currentWeek) ...[
                   const SizedBox(width: 8),
                   _Pill(
                     text: '本周',
@@ -318,7 +330,7 @@ class _ScheduleViewState extends State<ScheduleView> {
                   ),
                 ],
                 const Spacer(),
-                if (_week != currentWeek)
+                if (currentWeek > 0 && _week != currentWeek)
                   TextButton(
                     onPressed: () => setState(() => _week = currentWeek),
                     child: const Text('回到本周'),

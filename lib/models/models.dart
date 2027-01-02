@@ -103,6 +103,14 @@ class Semester {
       academicYearStart * 2 + (termNumber == 2 ? 1 : 0);
 
   bool isAfter(Semester other) => chronologicalIndex > other.chronologicalIndex;
+
+  /// 是否为 [now] 所在的当前学期。
+  bool isCurrentAt(DateTime now) {
+    final current = currentAcademicSemester(now);
+    return !isThirdTerm &&
+        academicYearStart == current.academicYearStart &&
+        termNumber == current.termNumber;
+  }
 }
 
 /// 按当前日期推算应当处于的学期，用于过滤“未来学期”。
@@ -317,10 +325,20 @@ class GradeRecord {
 
   bool get passed {
     if (invalid) return false;
+    const failWords = [
+      '不及格',
+      '不合格',
+      '未通过',
+      '不通过',
+      '缺考',
+      '舞弊',
+      '违纪',
+    ];
+    if (failWords.any(scoreText.contains) || failWords.any(remark.contains)) {
+      return false;
+    }
     const passWords = ['优秀', '良好', '中等', '合格', '及格', '通过'];
     if (passWords.any(scoreText.contains)) return true;
-    const failWords = ['不及格', '不合格', '缺考', '舞弊', '违纪'];
-    if (failWords.any(scoreText.contains)) return false;
     return (score ?? 0) >= 60;
   }
 

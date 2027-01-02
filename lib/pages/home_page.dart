@@ -41,6 +41,7 @@ class _HomePageState extends State<HomePage> {
   String? _calendarError;
   String? _gradeError;
   String _termStartOverride = '';
+  String _scheduleTermStartDate = '';
   String? _calendarSemester;
   bool _checkingUpdate = false;
   bool _electricityStarted = false;
@@ -60,6 +61,7 @@ class _HomePageState extends State<HomePage> {
         _termStartOverride = localProfile?.termStart ?? '';
         widget.session.termStartOverride = _termStartOverride;
         _schedule = DemoData.schedule();
+        _scheduleTermStartDate = _schedule?.termStartDate ?? '';
         _calendar = DemoData.calendar();
         _calendarSemester =
             _semesterValueFromCalendar(_calendar) ??
@@ -83,6 +85,12 @@ class _HomePageState extends State<HomePage> {
           localProfile?.termStart ?? widget.session.termStartOverride;
       widget.session.termStartOverride = _termStartOverride;
       _schedule = cachedSchedule;
+      _scheduleTermStartDate =
+          cachedSchedule != null &&
+              (cachedSchedule.currentSemester?.isCurrentAt(DateTime.now()) ??
+                  false)
+          ? cachedSchedule.termStartDate
+          : '';
       _calendar = cachedCalendar;
       _calendarSemester =
           _semesterValueFromCalendar(_calendar) ??
@@ -117,6 +125,9 @@ class _HomePageState extends State<HomePage> {
           : data.currentSemester?.value;
       setState(() {
         _schedule = data;
+        if (data.currentSemester?.isCurrentAt(DateTime.now()) ?? false) {
+          _scheduleTermStartDate = data.termStartDate;
+        }
         _calendarSemester = nextCalendarSemester;
         _loadingSchedule = false;
       });
@@ -155,7 +166,10 @@ class _HomePageState extends State<HomePage> {
           ? const <Semester>[]
           : visible.where((s) => s.value == target).toList();
       final isCurrent =
-          target == null || target == _schedule?.currentSemester?.value;
+          target == null ||
+          (selected.isNotEmpty
+              ? selected.first.isCurrentAt(DateTime.now())
+              : target == currentAcademicSemester(DateTime.now()).value);
       final data = await widget.session.loadCalendar(
         semesterLabel: selected.isEmpty ? null : selected.first.label,
         termStart: isCurrent ? _effectiveTermStart : '',
@@ -324,14 +338,26 @@ class _HomePageState extends State<HomePage> {
         .pushReplacement(MaterialPageRoute(builder: (_) => const LoginPage()));
   }
 
-  String get _effectiveTermStart => _termStartOverride.isNotEmpty
-      ? _termStartOverride
-      : (_schedule?.termStartDate ?? '');
+  String get _effectiveTermStart {
+    if (_termStartOverride.isNotEmpty) return _termStartOverride;
+    if (_scheduleTermStartDate.isNotEmpty) return _scheduleTermStartDate;
+    final schedule = _schedule;
+    if (schedule != null &&
+        (schedule.currentSemester?.isCurrentAt(DateTime.now()) ?? false)) {
+      return schedule.termStartDate;
+    }
+    return '';
+  }
 
   int get _currentWeek {
     final start = parseDate(_effectiveTermStart);
     if (start != null) return weekOfTerm(start);
-    return _schedule?.currentWeek ?? 0;
+    final schedule = _schedule;
+    if (schedule != null &&
+        (schedule.currentSemester?.isCurrentAt(DateTime.now()) ?? false)) {
+      return schedule.currentWeek;
+    }
+    return 0;
   }
 
   List<Semester> _visibleCalendarSemesters([ScheduleData? source]) {
@@ -344,8 +370,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   int get _calendarCurrentWeek {
-    final current = _schedule?.currentSemester?.value;
-    if (_calendarSemester == null || current == null) return _currentWeek;
+    if (_calendarSemester == null) return 0;
+    final current = currentAcademicSemester(DateTime.now()).value;
     return _calendarSemester == current ? _currentWeek : 0;
   }
 

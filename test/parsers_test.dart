@@ -236,6 +236,29 @@ void main() {
       expect(good.credits, 0);
     });
 
+    test('否定表述与备注优先判为未通过', () {
+      GradeRecord record(String scoreText, {double? score, String remark = ''}) {
+        return GradeRecord(
+          key: '$scoreText|$remark',
+          academicYear: '2025-2026',
+          semester: '2',
+          courseName: '测试课程',
+          scoreText: scoreText,
+          score: score,
+          remark: remark,
+        );
+      }
+
+      for (final text in ['不及格', '不合格', '未通过', '不通过']) {
+        expect(record(text, score: 80).passed, isFalse, reason: text);
+      }
+      expect(record('合格', score: 60, remark: '缺考').passed, isFalse);
+      expect(record('82', score: 82, remark: '违纪').passed, isFalse);
+      expect(record('优秀', score: 90, remark: '舞弊').passed, isFalse);
+      expect(record('及格', score: 60).passed, isTrue);
+      expect(record('59', score: 59).passed, isFalse);
+    });
+
     test('按课程取最佳成绩统计，重复修读不重复计学分', () {
       final data = parseGradesJson(gradeFixture)!;
       expect(data.uniqueCourseCount, 5);
