@@ -62,7 +62,7 @@ void main() {
     });
     LocalCipher.resetKeyCacheForTesting();
     var writes = 0;
-    LocalCipher.writeKeyOverrideForTesting = (_, __) async {
+    LocalCipher.writeKeyOverrideForTesting = (_, _) async {
       writes++;
     };
     LocalCipher.readKeyOverrideForTesting = (_) async {
