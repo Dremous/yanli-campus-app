@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yanli_campus/app_session.dart';
 import 'package:yanli_campus/core/app_theme.dart';
 import 'package:yanli_campus/core/cache_store.dart';
+import 'package:yanli_campus/core/local_cipher.dart';
 import 'package:yanli_campus/core/profile_store.dart';
 import 'package:yanli_campus/core/study_plan_store.dart';
 import 'package:yanli_campus/core/update_service.dart';
@@ -112,7 +113,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
+    LocalCipher.resetKeyCacheForTesting();
+    LocalCipher.resetStorageOverridesForTesting();
     SessionStore.resetForTesting();
+    addTearDown(() {
+      LocalCipher.resetKeyCacheForTesting();
+      LocalCipher.resetStorageOverridesForTesting();
+    });
 
     final client = _ClosingClient();
     const profile = Profile(xh: '2024001', xm: '测试同学');

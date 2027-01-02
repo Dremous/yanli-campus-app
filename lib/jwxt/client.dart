@@ -201,7 +201,11 @@ class JwxtClient {
           req.headers.set(HttpHeaders.refererHeader, referer);
         }
         activeHeaders.forEach((k, v) => req.headers.set(k, v));
-        if (body != null) req.write(body);
+        if (body != null) {
+          final bodyBytes = utf8.encode(body);
+          req.contentLength = bodyBytes.length;
+          req.add(bodyBytes);
+        }
 
         final res = await req.close().timeout(_timeout);
         if (sendCookies) _storeCookies(res);
