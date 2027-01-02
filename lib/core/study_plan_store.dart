@@ -66,6 +66,24 @@ class StudyPlanStore {
     }
   }
 
+  static Future<void> clear() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in const [
+        _targetCreditsKey,
+        _targetGpaKey,
+        _targetScoreKey,
+        _schoolCreditsKey,
+        _schoolCreditsAtKey,
+        _creditsManualKey,
+      ]) {
+        await prefs.remove(key);
+      }
+    } catch (error) {
+      debugPrint('清除学业规划设置失败：$error');
+    }
+  }
+
   /// 保存教务培养方案给出的毕业总学分与读取时间。
   static Future<void> saveSchoolCredits(double value) async {
     try {

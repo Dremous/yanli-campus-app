@@ -4,6 +4,7 @@ import '../app_session.dart';
 import '../core/app_version.dart';
 import '../core/cache_store.dart';
 import '../core/profile_store.dart';
+import '../core/study_plan_store.dart';
 import '../core/update_service.dart';
 import '../core/term.dart';
 import '../jwxt/errors.dart';
@@ -46,6 +47,7 @@ class _HomePageState extends State<HomePage> {
   bool _checkingUpdate = false;
   bool _electricityStarted = false;
   String _updateMessage = '';
+  int _dataEpoch = 0;
 
   @override
   void initState() {
@@ -100,14 +102,18 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _loadSchedule({String? semester}) async {
+    final epoch = _dataEpoch;
     setState(() {
       _loadingSchedule = true;
       _scheduleError = null;
     });
     try {
       await widget.session.ensureLoggedIn();
+      if (!mounted || epoch != _dataEpoch) return;
       final data = await widget.session.loadSchedule(semester: semester);
+      if (!mounted || epoch != _dataEpoch) return;
       await CacheStore.saveSchedule(widget.session.username, data);
+      if (!mounted || epoch != _dataEpoch) return;
       final profile = data.profile;
       if (profile != null && profile.xh.isNotEmpty) {
         widget.session.profile = profile;
@@ -116,7 +122,7 @@ class _HomePageState extends State<HomePage> {
           profile: profile,
         );
       }
-      if (!mounted) return;
+      if (!mounted || epoch != _dataEpoch) return;
       final visible = _visibleCalendarSemesters(data);
       final selected = _calendarSemester;
       final nextCalendarSemester =
@@ -152,6 +158,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadCalendar({String? semester}) async {
     if (_loadingCalendar) return;
+    final epoch = _dataEpoch;
     final target =
         semester ?? _calendarSemester ?? _schedule?.currentSemester?.value;
     setState(() {
@@ -161,6 +168,7 @@ class _HomePageState extends State<HomePage> {
     });
     try {
       await widget.session.ensureLoggedIn();
+      if (!mounted || epoch != _dataEpoch) return;
       final visible = _visibleCalendarSemesters();
       final selected = target == null
           ? const <Semester>[]
@@ -174,7 +182,9 @@ class _HomePageState extends State<HomePage> {
         semesterLabel: selected.isEmpty ? null : selected.first.label,
         termStart: isCurrent ? _effectiveTermStart : '',
       );
+      if (!mounted || epoch != _dataEpoch) return;
       await CacheStore.saveCalendar(widget.session.username, data);
+      if (!mounted || epoch != _dataEpoch) return;
       if (!mounted) return;
       setState(() {
         _calendar = data;
@@ -202,15 +212,18 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadGrades() async {
     if (_loadingGrades) return;
+    final epoch = _dataEpoch;
     setState(() {
       _loadingGrades = true;
       _gradeError = null;
     });
     try {
       await widget.session.ensureLoggedIn();
+      if (!mounted || epoch != _dataEpoch) return;
       final data = await widget.session.loadGrades();
+      if (!mounted || epoch != _dataEpoch) return;
       await CacheStore.saveGrades(widget.session.username, data);
-      if (!mounted) return;
+      if (!mounted || epoch != _dataEpoch) return;
       setState(() {
         _grades = data;
         _loadingGrades = false;
@@ -237,9 +250,13 @@ class _HomePageState extends State<HomePage> {
   /// 学业规划里的毕业总学分：直接读教务「学生学业情况」的培养方案。
   Future<GraduationRequirement?> _loadGraduationRequirement() async {
     if (widget.session.demo) return null;
+    final epoch = _dataEpoch;
     try {
       await widget.session.ensureLoggedIn();
-      return await widget.session.loadGraduationRequirement();
+      if (!mounted || epoch != _dataEpoch) return null;
+      final data = await widget.session.loadGraduationRequirement();
+      if (!mounted || epoch != _dataEpoch) return null;
+      return data;
     } on JwxtException catch (e) {
       if (e.code == 'SESSION_EXPIRED') {
         await _handleSessionExpired();
@@ -289,26 +306,65 @@ class _HomePageState extends State<HomePage> {
         .showSnackBar(SnackBar(content: Text('开学第一周已设为 $text')));
   }
 
-  Future<void> _handleSessionExpired() async {
-    await SessionStore.clearCookies();
+  Future<void> _disposeCurrentSession() async {
+    _dataEpoch++;
+    final client = widget.session.client;
+    client?.onCookiesChanged = null;
     widget.session.close();
+    await SessionStore.clearCookies();
+  }
+
+  void _resetLocalState() {
     if (!mounted) return;
+    setState(() {
+      _schedule = null;
+      _calendar = null;
+      _grades = null;
+      _scheduleError = null;
+      _calendarError = null;
+      _gradeError = null;
+      _termStartOverride = '';
+      _scheduleTermStartDate = '';
+      _calendarSemester = null;
+      _loadingSchedule = false;
+      _loadingCalendar = false;
+      _loadingGrades = false;
+      _tab = 0;
+      _electricityStarted = false;
+    });
+    widget.session.termStartOverride = '';
+  }
+
+  Future<void> _handleSessionExpired() async {
+    await _disposeCurrentSession();
+    if (!mounted) return;
+    _resetLocalState();
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => const LoginPage(notice: '登录状态已失效，请重新登录'),
+        builder: (_) => LoginPage(
+          notice: '登录状态已失效，请重新登录',
+          updateService: widget.updateService,
+        ),
       ),
     );
   }
 
-  Future<void> _clearTermStart() async {
+  Future<void> _clearLocalData() async {
+    final username = widget.session.username;
+    await _disposeCurrentSession();
     await ProfileStore.clear();
-    await SessionStore.clearCookies();
-    await CacheStore.clearUser(widget.session.username);
+    if (username.isNotEmpty) await CacheStore.clearUser(username);
+    await StudyPlanStore.clear();
     if (!mounted) return;
-    setState(() => _termStartOverride = '');
-    widget.session.termStartOverride = '';
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('本地数据已清除')));
+    _resetLocalState();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => LoginPage(
+          notice: '本地数据已清除，请重新登录',
+          updateService: widget.updateService,
+        ),
+      ),
+    );
   }
 
   Future<void> _logout() async {
@@ -330,12 +386,16 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (confirmed != true) return;
-    await SessionStore.clearCookies();
-    await CacheStore.clearUser(widget.session.username);
-    widget.session.close();
+    final username = widget.session.username;
+    await _disposeCurrentSession();
+    if (username.isNotEmpty) await CacheStore.clearUser(username);
     if (!mounted) return;
-    Navigator.of(context)
-        .pushReplacement(MaterialPageRoute(builder: (_) => const LoginPage()));
+    _resetLocalState();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => LoginPage(updateService: widget.updateService),
+      ),
+    );
   }
 
   String get _effectiveTermStart {
@@ -478,7 +538,7 @@ class _HomePageState extends State<HomePage> {
           checkingUpdate: _checkingUpdate,
           updateMessage: _updateMessage,
           onTermStartChanged: _saveTermStart,
-          onClear: _clearTermStart,
+          onClear: _clearLocalData,
           onLogout: _logout,
         ),
       ],

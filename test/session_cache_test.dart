@@ -42,6 +42,19 @@ void main() {
     client.close();
   });
 
+  test('清除 Cookie 会作废队列中的旧快照，不会在清除后写回', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await SessionStore.saveCookies({'JSESSIONID': 'old'});
+
+    SessionStore.saveCookiesLater({'JSESSIONID': 'stale-1'});
+    SessionStore.saveCookiesLater({'JSESSIONID': 'stale-2'});
+    await SessionStore.clearCookies();
+
+    expect(await SessionStore.readCookies(), isEmpty);
+    await Future<void>.delayed(Duration.zero);
+    expect(await SessionStore.readCookies(), isEmpty);
+  });
+
   test('课表缓存往返不丢失课程与学期', () async {
     SharedPreferences.setMockInitialValues({});
     final data = ScheduleData(

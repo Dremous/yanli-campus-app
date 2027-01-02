@@ -88,6 +88,7 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   void dispose() {
+    _session?.client?.onCookiesChanged = null;
     _session?.close();
     super.dispose();
   }
@@ -99,7 +100,7 @@ class _AuthGateState extends State<AuthGate> {
     if (session != null) {
       return HomePage(session: session, updateService: widget.updateService);
     }
-    return const LoginPage();
+    return LoginPage(updateService: widget.updateService);
   }
 }
 

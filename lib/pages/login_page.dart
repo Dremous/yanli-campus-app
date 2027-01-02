@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_session.dart';
 import '../core/profile_store.dart';
+import '../core/update_service.dart';
 import '../jwxt/client.dart';
 import '../jwxt/errors.dart';
 import '../jwxt/session_store.dart';
@@ -9,9 +10,16 @@ import '../models/demo_data.dart';
 import 'home_page.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, this.notice = ''});
+  const LoginPage({
+    super.key,
+    this.notice = '',
+    this.updateService,
+    this.clientFactory,
+  });
 
   final String notice;
+  final UpdateService? updateService;
+  final JwxtClient Function()? clientFactory;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -60,7 +68,8 @@ class _LoginPageState extends State<LoginPage> {
       _error = '';
     });
 
-    final client = JwxtClient();
+    final factory = widget.clientFactory;
+    final client = factory == null ? JwxtClient() : factory();
     try {
       final profile = await client.login(username, password);
       await ProfileStore.saveIdentity(username: username, profile: profile);
@@ -80,7 +89,12 @@ class _LoginPageState extends State<LoginPage> {
         username: username,
       );
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => HomePage(session: session)),
+        MaterialPageRoute(
+          builder: (_) => HomePage(
+            session: session,
+            updateService: widget.updateService,
+          ),
+        ),
       );
     } on JwxtException catch (e) {
       client.close();
@@ -98,7 +112,12 @@ class _LoginPageState extends State<LoginPage> {
   void _enterDemo() {
     final session = AppSession(profile: DemoData.profile, demo: true);
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => HomePage(session: session)),
+      MaterialPageRoute(
+        builder: (_) => HomePage(
+          session: session,
+          updateService: widget.updateService,
+        ),
+      ),
     );
   }
 

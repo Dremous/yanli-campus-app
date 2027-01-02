@@ -43,14 +43,29 @@ class SessionStore {
   }
 
   static Future<void> _writeQueue = Future<void>.value();
+  static int _generation = 0;
 
   /// 串行写回轮换后的 Cookie，避免并发响应互相覆盖。
   static void saveCookiesLater(Map<String, String> cookies) {
     final snapshot = Map<String, String>.from(cookies);
-    _writeQueue = _writeQueue.then((_) => saveCookies(snapshot));
+    final generation = _generation;
+    _writeQueue = _writeQueue.then((_) async {
+      if (generation != _generation) return;
+      await saveCookies(snapshot);
+    });
   }
 
-  static Future<void> clearCookies() async {
+  static Future<void> clearCookies() {
+    final generation = ++_generation;
+    final task = _writeQueue.then((_) async {
+      if (generation != _generation) return;
+      await _deleteCookies();
+    });
+    _writeQueue = task.catchError((Object _) {});
+    return task;
+  }
+
+  static Future<void> _deleteCookies() async {
     try {
       await secureStorage.delete(key: _cookiesKey);
     } catch (error) {
