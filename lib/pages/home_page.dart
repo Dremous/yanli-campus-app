@@ -56,12 +56,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _restoreCache() async {
-    final localProfile = await ProfileStore.read();
+    final localProfile = widget.session.demo ? null : await ProfileStore.read();
     if (widget.session.demo) {
       if (!mounted) return;
       setState(() {
-        _termStartOverride = localProfile?.termStart ?? '';
-        widget.session.termStartOverride = _termStartOverride;
+        _termStartOverride = '';
+        widget.session.termStartOverride = '';
         _schedule = DemoData.schedule();
         _scheduleTermStartDate = _schedule?.termStartDate ?? '';
         _calendar = DemoData.calendar();
@@ -112,15 +112,18 @@ class _HomePageState extends State<HomePage> {
       if (!mounted || epoch != _dataEpoch) return;
       final data = await widget.session.loadSchedule(semester: semester);
       if (!mounted || epoch != _dataEpoch) return;
-      await CacheStore.saveSchedule(widget.session.username, data);
-      if (!mounted || epoch != _dataEpoch) return;
-      final profile = data.profile;
-      if (profile != null && profile.xh.isNotEmpty) {
-        widget.session.profile = profile;
-        await ProfileStore.saveIdentity(
-          username: widget.session.username,
-          profile: profile,
-        );
+      final isDemo = widget.session.demo || data.demo;
+      if (!isDemo) {
+        await CacheStore.saveSchedule(widget.session.username, data);
+        if (!mounted || epoch != _dataEpoch) return;
+        final profile = data.profile;
+        if (profile != null && profile.xh.isNotEmpty) {
+          widget.session.profile = profile;
+          await ProfileStore.saveIdentity(
+            username: widget.session.username,
+            profile: profile,
+          );
+        }
       }
       if (!mounted || epoch != _dataEpoch) return;
       final visible = _visibleCalendarSemesters(data);
@@ -183,7 +186,9 @@ class _HomePageState extends State<HomePage> {
         termStart: isCurrent ? _effectiveTermStart : '',
       );
       if (!mounted || epoch != _dataEpoch) return;
-      await CacheStore.saveCalendar(widget.session.username, data);
+      if (!widget.session.demo) {
+        await CacheStore.saveCalendar(widget.session.username, data);
+      }
       if (!mounted || epoch != _dataEpoch) return;
       if (!mounted) return;
       setState(() {
@@ -222,7 +227,9 @@ class _HomePageState extends State<HomePage> {
       if (!mounted || epoch != _dataEpoch) return;
       final data = await widget.session.loadGrades();
       if (!mounted || epoch != _dataEpoch) return;
-      await CacheStore.saveGrades(widget.session.username, data);
+      if (!widget.session.demo) {
+        await CacheStore.saveGrades(widget.session.username, data);
+      }
       if (!mounted || epoch != _dataEpoch) return;
       setState(() {
         _grades = data;
@@ -298,7 +305,9 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _saveTermStart(DateTime date) async {
     final text = formatDate(date);
-    await ProfileStore.saveTermStart(text);
+    if (!widget.session.demo) {
+      await ProfileStore.saveTermStart(text);
+    }
     if (!mounted) return;
     setState(() => _termStartOverride = text);
     widget.session.termStartOverride = text;

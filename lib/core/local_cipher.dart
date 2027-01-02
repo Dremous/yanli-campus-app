@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:pointycastle/export.dart';
 
 import 'secure_storage.dart';
@@ -18,8 +19,28 @@ class LocalCipher {
   static const _nonceLength = 12;
   static const _tagBits = 128;
 
-  static Future<Uint8List> _loadKey() async {
-    final stored = await secureStorage.read(key: _keyName);
+  static Future<Uint8List>? _keyFuture;
+
+  /// 串行初始化主密钥并缓存在内存中。
+  ///
+  /// Linux 没有桌面密钥环时，本地安全存储插件的写入可能被静默忽略；
+  /// 同一进程内复用已生成的内存密钥，避免每次读写都换钥导致缓存失效。
+  static Future<Uint8List> _loadKey() {
+    return _keyFuture ??= _loadKeyOnce();
+  }
+
+  @visibleForTesting
+  static void resetKeyCacheForTesting() {
+    _keyFuture = null;
+  }
+
+  static Future<Uint8List> _loadKeyOnce() async {
+    String? stored;
+    try {
+      stored = await secureStorage.read(key: _keyName);
+    } catch (_) {
+      stored = null;
+    }
     if (stored != null && stored.isNotEmpty) {
       try {
         final bytes = base64Decode(stored);
@@ -33,7 +54,12 @@ class LocalCipher {
     final key = Uint8List.fromList(
       List<int>.generate(32, (_) => random.nextInt(256)),
     );
-    await secureStorage.write(key: _keyName, value: base64Encode(key));
+    try {
+      await secureStorage.write(key: _keyName, value: base64Encode(key));
+    } catch (error) {
+      // 写入失败时仍使用本次生成的内存密钥，保证当前会话可正常加解密。
+      debugPrint('保存本地主密钥失败，本次会话改用内存密钥：$error');
+    }
     return key;
   }
 
