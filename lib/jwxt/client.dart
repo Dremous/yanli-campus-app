@@ -48,13 +48,42 @@ class JwxtClient {
   void Function(Map<String, String> cookies)? onCookiesChanged;
 
   Uri absolute(String pathOrUrl) {
-    if (RegExp(r'^https?://', caseSensitive: false).hasMatch(pathOrUrl)) {
-      return Uri.parse(pathOrUrl);
+    final value = pathOrUrl.trim();
+    if (RegExp(
+      r'^[a-zA-Z][a-zA-Z0-9+.-]*:',
+      caseSensitive: false,
+    ).hasMatch(value)) {
+      return Uri.parse(value);
     }
     final base = baseUrl.replaceAll(RegExp(r'/+$'), '');
+    if (value.startsWith('//')) {
+      final scheme = Uri.tryParse(base)?.scheme ?? 'https';
+      return Uri.parse('$scheme:$value');
+    }
     return Uri.parse(
-      base + (pathOrUrl.startsWith('/') ? pathOrUrl : '/$pathOrUrl'),
+      base + (value.startsWith('/') ? value : '/$value'),
     );
+  }
+
+  bool _allowsCookies(Uri uri) {
+    final base = Uri.tryParse(baseUrl);
+    if (base == null) return false;
+    final scheme = base.scheme.toLowerCase();
+    if (scheme != 'https' && scheme != 'http') return false;
+    final host = uri.host.toLowerCase();
+    return uri.scheme.toLowerCase() == scheme &&
+        host.isNotEmpty &&
+        host == base.host.toLowerCase();
+  }
+
+  void _ensureHttpScheme(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme != 'http' && scheme != 'https') {
+      throw JwxtException(
+        'UNSUPPORTED_SCHEME',
+        '不支持的地址协议：${scheme.isEmpty ? '空' : scheme}',
+      );
+    }
   }
 
   String get _cookieHeader =>
@@ -119,6 +148,7 @@ class JwxtClient {
     String? referer,
   }) async {
     var uri = absolute(pathOrUrl);
+    _ensureHttpScheme(uri);
     var verb = method.toUpperCase();
     var body = form == null ? null : Uri(queryParameters: form).query;
 
@@ -135,17 +165,18 @@ class JwxtClient {
           HttpHeaders.acceptLanguageHeader,
           'zh-CN,zh;q=0.9,en;q=0.6',
         );
-        if (_cookieHeader.isNotEmpty) {
+        final sendCookies = _allowsCookies(uri);
+        if (sendCookies && _cookieHeader.isNotEmpty) {
           req.headers.set(HttpHeaders.cookieHeader, _cookieHeader);
         }
-        if (referer != null) {
+        if (sendCookies && referer != null) {
           req.headers.set(HttpHeaders.refererHeader, referer);
         }
         headers?.forEach((k, v) => req.headers.set(k, v));
         if (body != null) req.write(body);
 
         final res = await req.close().timeout(_timeout);
-        _storeCookies(res);
+        if (sendCookies) _storeCookies(res);
 
         if (res.statusCode >= 300 && res.statusCode < 400) {
           final location = res.headers.value(HttpHeaders.locationHeader);
@@ -159,6 +190,7 @@ class JwxtClient {
             );
           }
           uri = uri.resolve(location);
+          _ensureHttpScheme(uri);
           if (res.statusCode == 303 ||
               (res.statusCode == 302 && verb == 'POST')) {
             verb = 'GET';
