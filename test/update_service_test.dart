@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yanli_campus/core/app_version.dart';
 import 'package:yanli_campus/core/update_service.dart';
 
 void main() {
@@ -22,17 +23,20 @@ void main() {
       'assets': [
         {
           'name': 'yanli-campus-1.3.4-android.apk',
-          'browser_download_url': 'https://example.com/android.apk',
+          'browser_download_url':
+              'https://github.com/Dremous/yanli-campus-app/releases/download/v1.3.4/yanli-campus-1.3.4-android.apk',
           'size': 100,
         },
         {
           'name': 'yanli-campus-1.3.4-windows-x64.zip',
-          'browser_download_url': 'https://example.com/windows.zip',
+          'browser_download_url':
+              'https://github.com/Dremous/yanli-campus-app/releases/download/v1.3.4/yanli-campus-1.3.4-windows-x64.zip',
           'size': 200,
         },
         {
           'name': 'yanli-campus-1.3.4-linux-x64.zip',
-          'browser_download_url': 'https://example.com/linux.zip',
+          'browser_download_url':
+              'https://github.com/Dremous/yanli-campus-app/releases/download/v1.3.4/yanli-campus-1.3.4-linux-x64.zip',
           'size': 300,
         },
       ],
@@ -90,6 +94,102 @@ void main() {
         accelerated.assets.single.downloadUrl,
         startsWith('https://cdn.jsdelivr.net/gh/Dremous/yanli-campus-app@cdn/'),
       );
+    });
+
+    test('仅信任 HTTPS 的 GitHub 与 jsDelivr 下载地址', () {
+      expect(
+        isTrustedUpdateUrl(
+          'https://github.com/Dremous/yanli-campus-app/releases/tag/v1.3.4',
+        ),
+        isTrue,
+      );
+      expect(
+        isTrustedUpdateUrl(
+          'https://cdn.jsdelivr.net/gh/Dremous/yanli-campus-app@cdn/a.apk',
+        ),
+        isTrue,
+      );
+      expect(isTrustedUpdateUrl('http://github.com/a/b'), isFalse);
+      expect(isTrustedUpdateUrl('https://example.com/a.apk'), isFalse);
+      expect(isTrustedUpdateUrl('https://github.com.evil.example/a'), isFalse);
+      expect(isTrustedUpdateUrl('https://user@github.com/a'), isFalse);
+      expect(isTrustedUpdateUrl('javascript:alert(1)'), isFalse);
+
+      final release = AppRelease.fromJson({
+        'tag_name': 'v1.4.0',
+        'html_url': 'https://evil.example/release',
+        'assets': [
+          {
+            'name': 'a.apk',
+            'cdn_url': 'http://cdn.jsdelivr.net/gh/x/a.apk',
+            'browser_download_url':
+                'https://github.com/Dremous/yanli-campus-app/releases/download/v1.4.0/a.apk',
+            'size': 1,
+          },
+          {
+            'name': 'b.apk',
+            'cdn_url': 'https://evil.example/b.apk',
+            'browser_download_url': 'https://evil.example/b.apk',
+            'size': 1,
+          },
+        ],
+      });
+      expect(release.htmlUrl, githubReleasePageUrl);
+      expect(release.assets, hasLength(1));
+      expect(release.assets.single.name, 'a.apk');
+      expect(release.assets.single.downloadUrl, startsWith('https://github.com/'));
+    });
+  });
+
+  group('打开下载链接', () {
+    test('非法安装包链接回退到 Release 页面，Release 页面也不可信时回退固定页面', () async {
+      final opened = <Uri>[];
+      final service = UpdateService(
+        launch: (uri) async {
+          opened.add(uri);
+          return true;
+        },
+      );
+      const releaseWithPage = AppRelease(
+        tagName: 'v1.4.0',
+        version: '1.4.0',
+        htmlUrl:
+            'https://github.com/Dremous/yanli-campus-app/releases/tag/v1.4.0',
+        body: '',
+        publishedAt: null,
+        assets: [],
+      );
+      await service.openDownload(
+        const UpdateCheck(
+          currentVersion: '1.3.9',
+          latestVersion: '1.4.0',
+          release: releaseWithPage,
+          asset: ReleaseAsset(
+            name: 'a.apk',
+            downloadUrl: 'http://evil.example/a.apk',
+            size: 1,
+          ),
+        ),
+      );
+      expect(opened.last.toString(), releaseWithPage.htmlUrl);
+
+      const releaseWithUnsafePage = AppRelease(
+        tagName: 'v1.4.0',
+        version: '1.4.0',
+        htmlUrl: 'javascript:alert(1)',
+        body: '',
+        publishedAt: null,
+        assets: [],
+      );
+      await service.openDownload(
+        const UpdateCheck(
+          currentVersion: '1.3.9',
+          latestVersion: '1.4.0',
+          release: releaseWithUnsafePage,
+          asset: null,
+        ),
+      );
+      expect(opened.last.toString(), githubReleasePageUrl);
     });
   });
 }

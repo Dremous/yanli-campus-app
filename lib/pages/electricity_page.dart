@@ -40,6 +40,7 @@ class _ElectricityPageState extends State<ElectricityPage>
   bool _searchingRooms = false;
   bool _bindingRoom = false;
   bool _loadingMeters = false;
+  int _metersRequestId = 0;
   bool _sessionInvalid = false;
   String? _error;
   DateTime? _lastUpdated;
@@ -165,10 +166,12 @@ class _ElectricityPageState extends State<ElectricityPage>
       await ElectricityStore.save(binding);
       if (!mounted) return;
       setState(() {
+        _metersRequestId++;
         _binding = binding;
         _bindingRoom = false;
         _rooms = const [];
         _meters = const [];
+        _loadingMeters = false;
       });
       await _loadMeters();
     } on ElectricityException catch (e) {
@@ -189,6 +192,7 @@ class _ElectricityPageState extends State<ElectricityPage>
   Future<void> _loadMeters({bool silent = false}) async {
     final binding = _binding;
     if (binding == null || widget.demo) return;
+    final requestId = ++_metersRequestId;
     if (!silent) {
       setState(() {
         _loadingMeters = true;
@@ -198,7 +202,11 @@ class _ElectricityPageState extends State<ElectricityPage>
     }
     try {
       final meters = await _client.loadMeters(binding.token);
-      if (!mounted) return;
+      if (!mounted ||
+          requestId != _metersRequestId ||
+          _binding?.token != binding.token) {
+        return;
+      }
       setState(() {
         _meters = meters;
         _loadingMeters = false;
@@ -207,7 +215,11 @@ class _ElectricityPageState extends State<ElectricityPage>
         _lastUpdated = DateTime.now();
       });
     } on ElectricityException catch (e) {
-      if (!mounted) return;
+      if (!mounted ||
+          requestId != _metersRequestId ||
+          _binding?.token != binding.token) {
+        return;
+      }
       setState(() {
         _error = e.message;
         _loadingMeters = false;
@@ -238,8 +250,10 @@ class _ElectricityPageState extends State<ElectricityPage>
     await ElectricityStore.clear();
     if (!mounted) return;
     setState(() {
+      _metersRequestId++;
       _binding = null;
       _meters = const [];
+      _loadingMeters = false;
       _rooms = const [];
       _error = null;
       _lastUpdated = null;

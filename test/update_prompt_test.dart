@@ -26,14 +26,16 @@ void main() {
         assets: [
           ReleaseAsset(
             name: 'yanli-campus-1.3.4-android.apk',
-            downloadUrl: 'https://example.com/yanli-campus-1.3.4-android.apk',
+            downloadUrl:
+                'https://github.com/Dremous/yanli-campus-app/releases/download/v1.3.4/yanli-campus-1.3.4-android.apk',
             size: 100,
           ),
         ],
       ),
       asset: ReleaseAsset(
         name: 'yanli-campus-1.3.4-android.apk',
-        downloadUrl: 'https://example.com/yanli-campus-1.3.4-android.apk',
+        downloadUrl:
+            'https://github.com/Dremous/yanli-campus-app/releases/download/v1.3.4/yanli-campus-1.3.4-android.apk',
         size: 100,
       ),
     );

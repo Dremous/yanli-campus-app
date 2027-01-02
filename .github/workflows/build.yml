@@ -24,6 +24,8 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter analyze
+      - name: Check release notes helper
+        run: python3 -m py_compile tool/release_notes.py
       - name: Run tests
         shell: bash
         run: |
@@ -176,9 +178,33 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [test, android, windows, macos, ios, linux]
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Validate tag matches pubspec version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag_version="${GITHUB_REF_NAME#v}"
+          pubspec_version="$(sed -n 's/^version: \([0-9][0-9.]*\)+\([0-9][0-9]*\)$/\1/p' pubspec.yaml)"
+          if [ -z "$pubspec_version" ]; then
+            echo "无法从 pubspec.yaml 读取版本号" >&2
+            exit 1
+          fi
+          if [ "$tag_version" != "$pubspec_version" ]; then
+            echo "标签 ${GITHUB_REF_NAME} 与 pubspec.yaml 版本 ${pubspec_version} 不一致" >&2
+            exit 1
+          fi
+
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
@@ -208,6 +234,52 @@ jobs:
             sha256sum yanli-campus-* > SHA256SUMS.txt
           )
           ls -lh release
+
+      - name: Generate release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tool/release_notes.py --tag "${GITHUB_REF_NAME}" --output release_notes.md
+          cat release_notes.md
+
+      - name: Check current CDN manifest version
+        shell: bash
+        env:
+          VERSION: ${{ steps.assets.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          manifest_file="$(mktemp)"
+          status="$(curl -sS --retry 3 --retry-delay 2 -o "$manifest_file" -w '%{http_code}' "https://raw.githubusercontent.com/${REPOSITORY}/cdn/latest.json" || true)"
+          if [ "$status" = "404" ]; then
+            echo "cdn 分支尚无 latest.json，允许首次发布"
+            exit 0
+          fi
+          if [ "$status" != "200" ]; then
+            echo "读取现有 latest.json 失败（HTTP ${status:-error}），为避免覆盖较新版本，停止发布" >&2
+            exit 1
+          fi
+          python3 - "$VERSION" "$manifest_file" <<'PY'
+          import json
+          import re
+          import sys
+
+          version = sys.argv[1]
+          with open(sys.argv[2], encoding="utf-8") as fh:
+              manifest = json.load(fh)
+          existing = str(manifest.get("version") or "").strip()
+
+          def parts(value):
+              return [int(part) for part in re.findall(r"\d+", value)] or [0]
+
+          if existing and parts(existing) > parts(version):
+              print(
+                  f"现有 CDN 版本 {existing} 高于本次发布 {version}，拒绝覆盖",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+          print(f"现有 CDN 版本：{existing or '无'}，本次发布：{version}")
+          PY
 
       - name: Publish CDN manifest and assets
         shell: bash
@@ -258,11 +330,12 @@ jobs:
                   item['cdn_url'] = f'{cdn_base}/{path.name}?v={version}'
               assets.append(item)
 
+          notes = Path('release_notes.md').read_text(encoding='utf-8').strip()
           manifest = {
               'tag_name': tag,
               'version': version,
               'html_url': release_page,
-              'body': f'## 烟理校园 {version}\n\n学业规划改从教务“学生学业情况”培养方案读取毕业所需总学分：自动同步、7 天缓存，支持手动覆盖；教务不可达时保留上次值并提示。',
+              'body': notes,
               'published_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
               'assets': assets,
           }
@@ -284,37 +357,36 @@ jobs:
             curl -fsS "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@cdn/${file}" >/dev/null || true
           done
 
+      - name: Build GitHub Release body
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ steps.assets.outputs.version }}"
+          {
+            cat release_notes.md
+            printf '\n%s\n' "五端单代码库版本：课表 / 校历 / 成绩 / 电费 / 我的。"
+            printf '\n'
+            printf '%s\n' "- 版本：\`${version}\`"
+            printf '%s\n' "- 构建方式：GitHub Actions \`Build Desktop & Mobile\`"
+            printf '%s\n' "- Actions 运行：[${GITHUB_RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+            printf '%s\n' "- 源码提交：\`${GITHUB_SHA}\`"
+            printf '\n%s\n\n' '### 发布产物'
+            printf '%s\n' '| 平台 | 文件 | 说明 |' '| --- | --- | --- |'
+            printf '%s\n' "| Android | \`yanli-campus-${version}-android.apk\` | release 构建，debug 证书签名，适合测试安装 |"
+            printf '%s\n' "| Windows | \`yanli-campus-${version}-windows-x64.zip\` | 解压后运行 \`YanliCampus.exe\` |"
+            printf '%s\n' "| macOS | \`yanli-campus-${version}-macos-unsigned.zip\` | 未签名，需自行签名后安装 |"
+            printf '%s\n' "| iOS | \`yanli-campus-${version}-ios-unsigned.zip\` | 未签名，需自行签名后安装 |"
+            printf '%s\n' "| Linux x64（通用） | \`yanli-campus-${version}-linux-x64.zip\` | 解压后运行 \`bundle/yanli_campus\`，需 GTK3 与 libsecret |"
+            printf '%s\n' "| Debian / Ubuntu | \`yanli-campus-${version}-amd64.deb\` | \`sudo apt install ./yanli-campus-*.deb\` |"
+            printf '%s\n' "| Fedora / RHEL / openSUSE | \`yanli-campus-${version}-x86_64.rpm\` | \`sudo dnf install ./yanli-campus-*.rpm\` |"
+            printf '%s\n' "| Arch Linux | \`yanli-campus-${version}-x86_64.pkg.tar.zst\` | \`sudo pacman -U ./yanli-campus-*.pkg.tar.zst\` |"
+            printf '\n%s\n' '校验文件：`SHA256SUMS.txt`'
+          } > release_body.md
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: 烟理校园 ${{ steps.assets.outputs.version }}
-          body: |
-            ## 烟理校园 ${{ steps.assets.outputs.version }}
-
-            五端单代码库版本：课表 / 校历 / 成绩 / 电费 / 我的。
-
-            - 新增 Linux x64 桌面端构建，使用 GTK3，解压后运行 `bundle/yanli_campus`，便于在 Linux 上测试既有功能；
-            - 应用内更新支持匹配 `linux-x64.zip`；Linux 包不进入 jsDelivr CDN，改走 GitHub Release 下载；
-            - 保留学业规划总学分、空调电费、课表、校历、成绩、加密缓存和应用内更新等既有能力。
-
-            - 版本：`${{ steps.assets.outputs.version }}`
-            - 构建方式：GitHub Actions `Build Desktop & Mobile`
-            - Actions 运行：[${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-            - 源码提交：`${{ github.sha }}`
-
-            ### 发布产物
-
-            | 平台 | 文件 | 说明 |
-            | --- | --- | --- |
-            | Android | `yanli-campus-${{ steps.assets.outputs.version }}-android.apk` | release 构建，debug 证书签名，适合测试安装 |
-            | Windows | `yanli-campus-${{ steps.assets.outputs.version }}-windows-x64.zip` | 解压后运行 `YanliCampus.exe` |
-            | macOS | `yanli-campus-${{ steps.assets.outputs.version }}-macos-unsigned.zip` | 未签名，需自行签名后安装 |
-            | iOS | `yanli-campus-${{ steps.assets.outputs.version }}-ios-unsigned.zip` | 未签名，需自行签名后安装 |
-            | Linux x64（通用） | `yanli-campus-${{ steps.assets.outputs.version }}-linux-x64.zip` | 解压后运行 `bundle/yanli_campus`，需 GTK3 与 libsecret |
-            | Debian / Ubuntu | `yanli-campus-${{ steps.assets.outputs.version }}-amd64.deb` | `sudo apt install ./yanli-campus-*.deb` |
-            | Fedora / RHEL / openSUSE | `yanli-campus-${{ steps.assets.outputs.version }}-x86_64.rpm` | `sudo dnf install ./yanli-campus-*.rpm` |
-            | Arch Linux | `yanli-campus-${{ steps.assets.outputs.version }}-x86_64.pkg.tar.zst` | `sudo pacman -U ./yanli-campus-*.pkg.tar.zst` |
-
-            校验文件：`SHA256SUMS.txt`
+          body_path: release_body.md
           files: release/*
           fail_on_unmatched_files: true

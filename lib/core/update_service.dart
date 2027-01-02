@@ -8,6 +8,23 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'app_version.dart';
 
+const _trustedUpdateHosts = {'github.com', 'cdn.jsdelivr.net'};
+
+Uri? _trustedUpdateUri(String raw) {
+  final text = raw.trim();
+  if (text.isEmpty) return null;
+  final uri = Uri.tryParse(text);
+  if (uri == null) return null;
+  if (uri.scheme.toLowerCase() != 'https') return null;
+  if (uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.port != 443) {
+    return null;
+  }
+  if (!_trustedUpdateHosts.contains(uri.host.toLowerCase())) return null;
+  return uri;
+}
+
+bool isTrustedUpdateUrl(String raw) => _trustedUpdateUri(raw) != null;
+
 class ReleaseAsset {
   const ReleaseAsset({
     required this.name,
@@ -16,11 +33,13 @@ class ReleaseAsset {
   });
 
   factory ReleaseAsset.fromJson(Map<String, dynamic> json) {
-    final cdn = (json['cdn_url'] as String?)?.trim() ?? '';
-    final github = (json['browser_download_url'] as String?)?.trim() ?? '';
+    final cdn = _trustedUpdateUri(json['cdn_url'] as String? ?? '');
+    final github = _trustedUpdateUri(
+      json['browser_download_url'] as String? ?? '',
+    );
     return ReleaseAsset(
       name: json['name'] as String? ?? '',
-      downloadUrl: cdn.isNotEmpty ? cdn : github,
+      downloadUrl: (cdn ?? github)?.toString() ?? '',
       size: (json['size'] as num?)?.toInt() ?? 0,
     );
   }
@@ -43,10 +62,13 @@ class AppRelease {
   factory AppRelease.fromJson(Map<String, dynamic> json) {
     final tag = json['tag_name'] as String? ?? '';
     final rawAssets = json['assets'] as List<dynamic>? ?? const [];
+    final htmlUrl = _trustedUpdateUri(
+      json['html_url'] as String? ?? '',
+    )?.toString() ?? githubReleasePageUrl;
     return AppRelease(
       tagName: tag,
       version: normalizeVersion(tag),
-      htmlUrl: json['html_url'] as String? ?? githubReleasePageUrl,
+      htmlUrl: htmlUrl,
       body: json['body'] as String? ?? '',
       publishedAt: DateTime.tryParse(json['published_at'] as String? ?? ''),
       assets: rawAssets
@@ -170,7 +192,9 @@ class UpdateService {
   }
 
   Future<void> openDownload(UpdateCheck check) async {
-    final uri = Uri.parse(check.asset?.downloadUrl ?? check.release.htmlUrl);
+    final assetUri = _trustedUpdateUri(check.asset?.downloadUrl ?? '');
+    final pageUri = _trustedUpdateUri(check.release.htmlUrl);
+    final uri = assetUri ?? pageUri ?? Uri.parse(githubReleasePageUrl);
     final opener = launch ?? _launchExternal;
     final opened = await opener(uri);
     if (!opened) throw const UpdateException('无法打开下载链接');

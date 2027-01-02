@@ -23,14 +23,18 @@ void main() {
   );
   final previousStart = '${current.academicYearStart - 1}-09-01';
 
-  ScheduleData scheduleFor(Semester selected, String termStart) {
+  ScheduleData scheduleFor(
+    Semester selected,
+    String termStart, {
+    List<Section>? sections,
+  }) {
     return ScheduleData(
       semesters: [currentSemester, previous],
       currentSemester: selected,
       days: const [DayInfo(index: 1, label: '周一', short: '一')],
-      sections: const [
-        Section(index: 1, label: '第1节', start: '08:00', end: '08:45'),
-      ],
+      sections:
+          sections ??
+          const [Section(index: 1, label: '第1节', start: '08:00', end: '08:45')],
       courses: const [
         Course(
           id: 'c1',
@@ -119,5 +123,27 @@ void main() {
         '${formatMd(dateOfWeek(parseDate(previousStart)!, 1, 1))} - '
         '${formatMd(dateOfWeek(parseDate(previousStart)!, 1, 7))}';
     expect(find.text(expectedRange), findsOneWidget);
+  });
+
+  testWidgets('节次时间兼容单数字小时且不越界', (tester) async {
+    tester.view.physicalSize = const Size(900, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      wrap(
+        scheduleFor(
+          currentSemester,
+          currentStart,
+          sections: const [
+            Section(index: 1, label: '第1节', start: '9:00', end: '9:45'),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('09:00'), findsOneWidget);
   });
 }

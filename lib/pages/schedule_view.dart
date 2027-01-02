@@ -520,6 +520,15 @@ class _SectionLabel extends StatelessWidget {
   final Section section;
   final double rowHeight;
 
+  String _shortTime(String value) {
+    final text = value.trim();
+    final match = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(text);
+    if (match == null) return text;
+    final hour = match.group(1)!.padLeft(2, '0');
+    final minute = match.group(2)!;
+    return '$hour:$minute';
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -537,7 +546,7 @@ class _SectionLabel extends StatelessWidget {
           ),
           if (section.start.isNotEmpty)
             Text(
-              section.start.substring(0, 5),
+              _shortTime(section.start),
               style: TextStyle(
                 fontSize: 8.5,
                 height: 1.3,

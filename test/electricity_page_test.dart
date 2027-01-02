@@ -1,6 +1,87 @@
+import 'dart:async';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yanli_campus/electricity/electricity_client.dart';
+import 'package:yanli_campus/electricity/electricity_models.dart';
+import 'package:yanli_campus/electricity/electricity_store.dart';
 import 'package:yanli_campus/pages/electricity_page.dart';
+
+class _FakeElectricityClient extends ElectricityClient {
+  final oldMeters = Completer<List<ElectricityMeter>>();
+
+  @override
+  void close() {}
+
+  @override
+  Future<List<ElectricityProject>> searchProjects() async {
+    return const [ElectricityProject(id: 'p1', name: '项目一')];
+  }
+
+  @override
+  Future<List<ElectricityRoom>> searchRooms({
+    required String roomNo,
+    required String projectId,
+  }) async {
+    return [
+      ElectricityRoom(
+        id: 'r-new',
+        roomNo: roomNo,
+        projectId: projectId,
+        projectName: '项目一',
+        topName: '东区',
+        account: '0',
+        remark: 'remark-new',
+      ),
+    ];
+  }
+
+  @override
+  Future<String> createRoomToken(ElectricityRoom room) async => 'new-token';
+
+  @override
+  Future<List<ElectricityMeter>> loadMeters(String token) {
+    if (token == 'old-token') return oldMeters.future;
+    return Future.value([
+      _meter(
+        meterId: 'm-new',
+        roomId: 'r-new',
+        roomNo: '2#北-2-202',
+        balance: 99,
+      ),
+    ]);
+  }
+}
+
+ElectricityMeter _meter({
+  required String meterId,
+  required String roomId,
+  required String roomNo,
+  required double balance,
+}) {
+  return ElectricityMeter(
+    meterId: meterId,
+    roomId: roomId,
+    roomNo: roomNo,
+    meterType: '1',
+    meterSn: 'SN-$meterId',
+    balance: balance,
+    dayUse: 0,
+    unit: 'kW·h',
+    circuits: const ['空调'],
+    feeType: 0,
+    offline: false,
+    openOrClose: true,
+  );
+}
+
+Future<void> _pumpFrames(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.pump(const Duration(milliseconds: 30));
+  }
+}
 
 void main() {
   testWidgets('演示模式显示电费不可用提示', (tester) async {
@@ -12,5 +93,63 @@ void main() {
     expect(find.text('空调电费'), findsOneWidget);
     expect(find.text('演示模式暂不连接电费系统'), findsOneWidget);
     expect(find.textContaining('“电费”标签'), findsOneWidget);
+  });
+
+  testWidgets('更换并重新绑定宿舍后丢弃旧的余额请求结果', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    await ElectricityStore.save(
+      const ElectricityBinding(
+        token: 'old-token',
+        projectId: 'p1',
+        projectName: '项目一',
+        roomId: 'r-old',
+        roomNo: '1#南-1-101',
+        topName: '东区',
+      ),
+    );
+    final fake = _FakeElectricityClient();
+
+    await tester.pumpWidget(
+      MaterialApp(home: ElectricityPage(client: fake)),
+    );
+    await _pumpFrames(tester);
+    expect(find.text('1#南-1-101'), findsWidgets);
+
+    await tester.tap(find.text('更换宿舍').first);
+    await _pumpFrames(tester);
+    await tester.tap(find.text('重新绑定'));
+    await _pumpFrames(tester);
+    expect(find.text('绑定宿舍'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '2#北-2-202');
+    await tester.tap(find.text('查找宿舍'));
+    await _pumpFrames(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ListTile),
+        matching: find.text('2#北-2-202'),
+      ),
+    );
+    await _pumpFrames(tester);
+    expect(find.text('¥ 99.00'), findsWidgets);
+
+    fake.oldMeters.complete([
+      _meter(
+        meterId: 'm-old',
+        roomId: 'r-old',
+        roomNo: '1#南-1-101',
+        balance: 12.34,
+      ),
+    ]);
+    await _pumpFrames(tester);
+
+    expect(find.text('¥ 99.00'), findsWidgets);
+    expect(find.text('¥ 12.34'), findsNothing);
   });
 }

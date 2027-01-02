@@ -114,12 +114,12 @@
 
 ## 下载与安装
 
-当前最新正式版本为 [v1.6.0 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.6.0)，包含 Windows / Android / iOS / macOS / Linux 安装包与 `SHA256SUMS.txt`。
+当前最新正式版本为 [v1.6.0 Release](https://github.com/Dremous/yanli-campus-app/releases/tag/v1.6.0)，包含 Android / Windows / macOS / iOS 四端安装包与 `SHA256SUMS.txt`（Linux 构建在 v1.6.0 发布后才加入工作流，未随该 Release 发布）。
 
 - **Android**：Release 中的 APK 仅含 `arm64-v8a`，支持 Android 7.0+：
 
   ```bash
-  adb install -r 烟理校园-1.6.0-安卓.apk
+  adb install -r yanli-campus-1.6.0-android.apk
   ```
 
   该包使用 Android debug 证书签名，适合自行安装测试；正式签名发布前按 [`docs/07-四端打包与发布.md`](docs/07-四端打包与发布.md) 配置 `android/key.properties` 后重新构建。
@@ -142,7 +142,7 @@ flutter run -d windows     # 或 macos / linux / 安卓设备 / iOS 模拟器
 
 测试与五端构建统一在 GitHub Actions 的 `Build Desktop & Mobile` 工作流执行，本机不跑测试和构建：
 
-1. `test` job 执行 `flutter analyze` 与 `flutter test`，当前共 **66 项**；
+1. `test` job 执行 `flutter analyze` 与 `flutter test`，运行 `test/` 目录下的全部测试；
 2. 测试全部通过后，并行构建 Android / Windows / macOS / iOS / Linux 五端；
 3. 测试日志以 `flutter-test-results` 产物上传，各端安装包从 Actions 产物下载；
 4. 推送 `v*` 标签后，`release` job 自动汇总五端产物并创建 GitHub Release；手动触发 workflow 只产出构建产物，不发布 Release。
