@@ -161,8 +161,10 @@ void main() {
     await tester.tap(find.text('自动登录'));
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, '登录'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
 
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.byType(HomePage), findsOneWidget);
     expect(await ProfileStore.read(), isNull);
     expect(await SessionStore.readCookies(), isEmpty);
