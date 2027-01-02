@@ -6,6 +6,8 @@ import 'package:yanli_campus/app.dart';
 import 'package:yanli_campus/app_session.dart';
 import 'package:yanli_campus/core/app_theme.dart';
 import 'package:yanli_campus/core/app_version.dart';
+import 'package:yanli_campus/core/profile_store.dart';
+import 'package:yanli_campus/core/secure_storage.dart';
 import 'package:yanli_campus/core/update_service.dart';
 import 'package:yanli_campus/electricity/electricity_models.dart';
 import 'package:yanli_campus/electricity/electricity_store.dart';
@@ -45,6 +47,50 @@ void main() {
 
     expect(find.text('登录教务系统'), findsOneWidget);
     expect(await ElectricityStore.read(), isNull);
+  });
+
+  testWidgets('安全存储读取失败时保留会话与电费绑定并支持重试', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    resetSecureStorageOverridesForTesting();
+    addTearDown(resetSecureStorageOverridesForTesting);
+    await ProfileStore.saveIdentity(
+      username: '2024001',
+      profile: const Profile(xh: '2024001', xm: '测试同学'),
+    );
+    await SessionStore.saveCookies({'JSESSIONID': 'keep-session'});
+    await ElectricityStore.save(
+      const ElectricityBinding(
+        token: 'keep-room-token',
+        projectId: 'project-1',
+        projectName: '东区',
+        roomId: 'room-1',
+        roomNo: '1#101',
+        topName: '东区',
+      ),
+    );
+
+    secureStorageReadOverrideForTesting = (key) async {
+      if (key == 'jwxt_profile_v1') {
+        throw StateError('keychain locked');
+      }
+      return secureStorage.read(key: key);
+    };
+
+    await tester.pumpWidget(const YanliCampusApp());
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('本地登录信息失败'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+    expect(await SessionStore.readCookies(), {'JSESSIONID': 'keep-session'});
+    expect((await ElectricityStore.read())?.token, 'keep-room-token');
+
+    secureStorageReadOverrideForTesting = null;
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.text('课表'), findsWidgets);
+    expect((await ProfileStore.read())?.username, '2024001');
+    expect((await ElectricityStore.read())?.token, 'keep-room-token');
   });
 
   testWidgets('有本地会话时直接进入主页，不等待网络', (tester) async {

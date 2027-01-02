@@ -56,24 +56,35 @@ class ProfileStore {
     'jwxt_term_start',
   ];
 
+  /// 清理代际：清理后旧代际的异步写入不再落盘。
+  static int _generation = 0;
+
   static Future<LocalProfile?> read() async {
-    try {
-      final raw = await secureStorage.read(key: _key);
-      if (raw != null && raw.isNotEmpty) {
+    final generation = _generation;
+    // 安全存储读取异常向上抛出，由调用方区分“读取失败”和“没有身份”。
+    final raw = await readSecure(_key);
+    if (raw != null && raw.isNotEmpty) {
+      try {
         final parsed = LocalProfile.fromJson(jsonDecode(raw));
         if (parsed != null) return parsed;
+      } catch (error) {
+        debugPrint('读取本机身份失败：$error');
       }
-    } catch (error) {
-      debugPrint('读取本机身份失败：$error');
     }
-    return _migrateLegacy();
+    return _migrateLegacy(generation);
   }
 
   static Future<void> saveIdentity({
     required String username,
     required Profile profile,
   }) async {
-    final previous = await read();
+    final generation = _generation;
+    LocalProfile? previous;
+    try {
+      previous = await read();
+    } catch (error) {
+      debugPrint('读取旧身份失败，继续保存新身份：$error');
+    }
     final termStart = previous != null && previous.username == username
         ? previous.termStart
         : '';
@@ -84,11 +95,19 @@ class ProfileStore {
         xm: profile.xm,
         termStart: termStart,
       ),
+      generation: generation,
     );
   }
 
   static Future<void> saveTermStart(String termStart) async {
-    final previous = await read();
+    final generation = _generation;
+    LocalProfile? previous;
+    try {
+      previous = await read();
+    } catch (error) {
+      debugPrint('读取本机身份失败，跳过保存开学日期：$error');
+      return;
+    }
     if (previous == null) return;
     await _write(
       LocalProfile(
@@ -97,12 +116,14 @@ class ProfileStore {
         xm: previous.xm,
         termStart: termStart,
       ),
+      generation: generation,
     );
   }
 
   static Future<void> clear() async {
+    _generation++;
     try {
-      await secureStorage.delete(key: _key);
+      await deleteSecure(_key);
     } catch (error) {
       debugPrint('清除本机身份失败：$error');
     }
@@ -112,7 +133,7 @@ class ProfileStore {
     }
   }
 
-  static Future<LocalProfile?> _migrateLegacy() async {
+  static Future<LocalProfile?> _migrateLegacy(int generation) async {
     final prefs = await SharedPreferences.getInstance();
     final username = prefs.getString('jwxt_username') ?? '';
     final xh = prefs.getString('jwxt_profile_xh') ?? '';
@@ -126,7 +147,7 @@ class ProfileStore {
       xm: xm,
       termStart: termStart,
     );
-    final saved = await _write(migrated);
+    final saved = await _write(migrated, generation: generation);
     if (saved) {
       for (final key in _legacyKeys) {
         await prefs.remove(key);
@@ -135,9 +156,23 @@ class ProfileStore {
     return migrated;
   }
 
-  static Future<bool> _write(LocalProfile profile) async {
+  static Future<bool> _write(LocalProfile profile, {int? generation}) async {
+    final expected = generation ?? _generation;
+    if (expected != _generation) return false;
+    final raw = jsonEncode(profile.toJson());
     try {
-      await secureStorage.write(key: _key, value: jsonEncode(profile.toJson()));
+      await writeSecure(_key, raw);
+      if (expected != _generation) {
+        // 写入期间发生清理：只有当前值仍是本次写入内容时才删除，
+        // 避免误删清理后新登录用户刚写入的身份。
+        try {
+          final current = await readSecure(_key);
+          if (current == raw) await deleteSecure(_key);
+        } catch (error) {
+          debugPrint('回滚迟到身份写入失败：$error');
+        }
+        return false;
+      }
       return true;
     } catch (error) {
       debugPrint('保存本机身份失败：$error');

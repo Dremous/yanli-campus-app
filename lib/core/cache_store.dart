@@ -17,6 +17,9 @@ class CacheStore {
   static const _legacyPrefix = 'jwxt_cache_v1';
   static const _kinds = ['schedule', 'calendar', 'grades'];
 
+  /// 清理代际：清理后旧代际的异步写入不再落盘。
+  static int _generation = 0;
+
   static String _key(String kind, String username) {
     final user = username.isEmpty ? 'anonymous' : username;
     return '${_prefix}_${kind}_$user';
@@ -34,32 +37,70 @@ class CacheStore {
 
   static Future<void> saveSchedule(String username, ScheduleData data) async {
     if (data.demo) return;
-    await _writeJson('schedule', username, _scheduleToJson(data));
+    await _writeJson(
+      'schedule',
+      username,
+      _scheduleToJson(data),
+      generation: _generation,
+    );
   }
 
-  static Future<ScheduleData?> readSchedule(String username) async {
-    final json = await _readJson('schedule', username);
-    return json == null ? null : _scheduleFromJson(json);
+  static Future<ScheduleData?> readSchedule(String username) {
+    return _readParsed('schedule', username, _scheduleFromJson);
   }
 
   static Future<void> saveCalendar(String username, CalendarData data) async {
     if (data.demo) return;
-    await _writeJson('calendar', username, _calendarToJson(data));
+    await _writeJson(
+      'calendar',
+      username,
+      _calendarToJson(data),
+      generation: _generation,
+    );
   }
 
-  static Future<CalendarData?> readCalendar(String username) async {
-    final json = await _readJson('calendar', username);
-    return json == null ? null : _calendarFromJson(json);
+  static Future<CalendarData?> readCalendar(String username) {
+    return _readParsed('calendar', username, _calendarFromJson);
   }
 
   static Future<void> saveGrades(String username, GradeData data) async {
     if (data.demo) return;
-    await _writeJson('grades', username, _gradesToJson(data));
+    await _writeJson(
+      'grades',
+      username,
+      _gradesToJson(data),
+      generation: _generation,
+    );
   }
 
-  static Future<GradeData?> readGrades(String username) async {
-    final json = await _readJson('grades', username);
-    return json == null ? null : _gradesFromJson(json);
+  static Future<GradeData?> readGrades(String username) {
+    return _readParsed('grades', username, _gradesFromJson);
+  }
+
+  static Future<T?> _readParsed<T>(
+    String kind,
+    String username,
+    T Function(Map<String, dynamic>) parse,
+  ) async {
+    final json = await _readJson(kind, username);
+    if (json == null) return null;
+    try {
+      return parse(json);
+    } catch (error) {
+      await _discard(kind, username);
+      debugPrint('$kind 缓存损坏，已删除：$error');
+      return null;
+    }
+  }
+
+  static Future<void> _discard(String kind, String username) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_key(kind, username));
+      await prefs.remove(_legacyKey(kind, username));
+    } catch (error) {
+      debugPrint('删除损坏缓存失败：$error');
+    }
   }
 
   /// 把旧版明文缓存全部迁移为加密缓存，包含同设备上其他学号的缓存。
@@ -101,6 +142,7 @@ class CacheStore {
   }
 
   static Future<void> clearUser(String username) async {
+    _generation++;
     final prefs = await SharedPreferences.getInstance();
     for (final kind in _kinds) {
       await prefs.remove(_key(kind, username));
@@ -110,6 +152,7 @@ class CacheStore {
 
   /// 清除当前设备上所有学号的业务缓存，用于“清除本地数据”。
   static Future<void> clearAll() async {
+    _generation++;
     final prefs = await SharedPreferences.getInstance();
     final keys = prefs
         .getKeys()
@@ -127,15 +170,26 @@ class CacheStore {
   static Future<void> _writeJson(
     String kind,
     String username,
-    Map<String, dynamic> data,
-  ) async {
+    Map<String, dynamic> data, {
+    int? generation,
+  }) async {
+    final expected = generation ?? _generation;
+    if (expected != _generation) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       final encrypted = await LocalCipher.encryptString(
         jsonEncode(data),
         aad: _aad(kind, username),
       );
+      if (expected != _generation) return;
       await prefs.setString(_key(kind, username), encrypted);
+      if (expected != _generation) {
+        // 写入期间发生清理：仅在当前值仍是本次内容时删除，避免误删新数据。
+        if (prefs.getString(_key(kind, username)) == encrypted) {
+          await prefs.remove(_key(kind, username));
+        }
+        return;
+      }
       await prefs.remove(_legacyKey(kind, username));
     } on LocalCipherUnavailable catch (error) {
       // 主密钥暂不可用时跳过写入，不改动已有密文。
@@ -150,6 +204,7 @@ class CacheStore {
     String kind,
     String username,
   ) async {
+    final generation = _generation;
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key(kind, username));
 
@@ -178,7 +233,7 @@ class CacheStore {
       final decoded = jsonDecode(legacy);
       if (decoded is! Map) throw const FormatException('缓存格式错误');
       final data = Map<String, dynamic>.from(decoded);
-      await _writeJson(kind, username, data);
+      await _writeJson(kind, username, data, generation: generation);
       return data;
     } catch (error) {
       await prefs.remove(_legacyKey(kind, username));
@@ -351,13 +406,32 @@ class CacheStore {
       orElse: () => CalendarKind.table,
     );
     final image = _string(json['imageBytes']);
+    final rawColumns = _list(json['columns']).map(_string).toList();
+    final rawRows = _list(json['rows'])
+        .map((row) => _list(row).map(_string).toList())
+        .toList();
+    var columnCount = rawColumns.length;
+    for (final row in rawRows) {
+      if (row.length > columnCount) columnCount = row.length;
+    }
+    final columns = List<String>.from(rawColumns);
+    while (columns.length < columnCount) {
+      columns.add('第${columns.length + 1}列');
+    }
+    final rows = rawRows
+        .map((row) {
+          if (row.length >= columnCount) return row;
+          return [
+            ...row,
+            for (var i = row.length; i < columnCount; i++) '',
+          ];
+        })
+        .toList();
     return CalendarData(
       kind: kind,
       title: _string(json['title']),
-      columns: _list(json['columns']).map(_string).toList(),
-      rows: _list(json['rows'])
-          .map((row) => _list(row).map(_string).toList())
-          .toList(),
+      columns: columns,
+      rows: rows,
       remoteUrl: _string(json['remoteUrl']),
       filename: _string(json['filename']),
       imageBytes: image.isEmpty

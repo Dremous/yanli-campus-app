@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:html/parser.dart' as html_parser;
 
 import '../models/models.dart';
@@ -70,15 +71,7 @@ class JwxtClient {
     return uri.scheme.toLowerCase() == 'https' ? 443 : 80;
   }
 
-  bool _isSameOrigin(Uri a, Uri b) {
-    final schemeA = a.scheme.toLowerCase();
-    final schemeB = b.scheme.toLowerCase();
-    if (schemeA != schemeB) return false;
-    final hostA = a.host.toLowerCase();
-    final hostB = b.host.toLowerCase();
-    if (hostA.isEmpty || hostA != hostB) return false;
-    return _effectivePort(a) == _effectivePort(b);
-  }
+  bool _isSameOrigin(Uri a, Uri b) => _isSameOriginUri(a, b);
 
   bool _allowsCookies(Uri uri) {
     final base = Uri.tryParse(baseUrl);
@@ -109,6 +102,42 @@ class JwxtClient {
         '不支持的地址协议：${scheme.isEmpty ? '空' : scheme}',
       );
     }
+  }
+
+  /// 返回需要拒绝的重定向错误；[from] 到 [to] 为 HTTPS→HTTP 降级，
+  /// 或带请求体/非 GET、HEAD 请求跨源跳转时拒绝。
+  @visibleForTesting
+  static JwxtException? checkRedirect(
+    Uri from,
+    Uri to, {
+    required bool hasBody,
+    required String verb,
+  }) {
+    if (from.scheme.toLowerCase() == 'https' &&
+        to.scheme.toLowerCase() == 'http') {
+      return JwxtException(
+        'UNTRUSTED_REDIRECT',
+        '已拒绝从 HTTPS 降级到 HTTP 的重定向',
+      );
+    }
+    if (!_isSameOriginUri(from, to) &&
+        (hasBody || (verb != 'GET' && verb != 'HEAD'))) {
+      return JwxtException(
+        'UNTRUSTED_REDIRECT',
+        '教务系统重定向到其他站点，已拒绝提交内容',
+      );
+    }
+    return null;
+  }
+
+  static bool _isSameOriginUri(Uri a, Uri b) {
+    final schemeA = a.scheme.toLowerCase();
+    final schemeB = b.scheme.toLowerCase();
+    if (schemeA != schemeB) return false;
+    final hostA = a.host.toLowerCase();
+    final hostB = b.host.toLowerCase();
+    if (hostA.isEmpty || hostA != hostB) return false;
+    return _effectivePort(a) == _effectivePort(b);
   }
 
   String get _cookieHeader =>
@@ -223,15 +252,17 @@ class JwxtClient {
           }
           final nextUri = uri.resolve(location);
           _ensureHttpScheme(nextUri);
-          final sameOrigin = _isSameOrigin(uri, nextUri);
-          if (!sameOrigin &&
-              (body != null || (verb != 'GET' && verb != 'HEAD'))) {
+          final redirectError = checkRedirect(
+            uri,
+            nextUri,
+            hasBody: body != null,
+            verb: verb,
+          );
+          if (redirectError != null) {
             await _drainResponse(res);
-            throw JwxtException(
-              'UNTRUSTED_REDIRECT',
-              '教务系统重定向到其他站点，已拒绝提交内容',
-            );
+            throw redirectError;
           }
+          final sameOrigin = _isSameOrigin(uri, nextUri);
           await _drainResponse(res);
           if (!sameOrigin) {
             activeHeaders.removeWhere(

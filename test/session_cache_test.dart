@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -158,6 +159,105 @@ void main() {
     expect(cached.imageBytes, Uint8List.fromList([1, 2, 3]));
     expect(cached.termStartDate, '2026-08-31');
     expect(cached.holidayDates, {'09-25', '10-01'});
+  });
+
+  test('损坏的校历缓存会删除并返回空，不影响其他缓存', () async {
+    SharedPreferences.setMockInitialValues({
+      'jwxt_cache_v1_calendar_test-user': jsonEncode({
+        'kind': 'image',
+        'title': '损坏校历',
+        'columns': <String>[],
+        'rows': <List<String>>[],
+        'imageBytes': 'not-valid-base64!!',
+        'holidayDates': <String>[],
+      }),
+    });
+
+    expect(await CacheStore.readCalendar('test-user'), isNull);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('jwxt_cache_v1_calendar_test-user'), isNull);
+    expect(prefs.getString('jwxt_cache_v2_calendar_test-user'), isNull);
+  });
+
+  test('校历缓存列数不足时会补齐列与行', () async {
+    SharedPreferences.setMockInitialValues({});
+    final data = CalendarData(
+      kind: CalendarKind.table,
+      title: '列数不一致校历',
+      columns: const ['周次'],
+      rows: const [
+        ['1', '备注'],
+        ['2'],
+      ],
+    );
+
+    await CacheStore.saveCalendar('test-user', data);
+    final cached = await CacheStore.readCalendar('test-user');
+
+    expect(cached, isNotNull);
+    expect(cached!.columns, ['周次', '第2列']);
+    expect(cached.rows, [
+      ['1', '备注'],
+      ['2', ''],
+    ]);
+  });
+
+  test('清理后迟到的缓存写入不会落盘', () async {
+    SharedPreferences.setMockInitialValues({});
+    LocalCipher.resetKeyCacheForTesting();
+    LocalCipher.resetStorageOverridesForTesting();
+    addTearDown(() {
+      LocalCipher.resetKeyCacheForTesting();
+      LocalCipher.resetStorageOverridesForTesting();
+    });
+    final keyStarted = Completer<void>();
+    final keyGate = Completer<String?>();
+    LocalCipher.readKeyOverrideForTesting = (_) {
+      if (!keyStarted.isCompleted) keyStarted.complete();
+      return keyGate.future;
+    };
+
+    final save = CacheStore.saveGrades(
+      'late-user',
+      GradeData(
+        records: const [],
+        totalCount: 1,
+        fetchedAt: DateTime(2027, 1, 2),
+      ),
+    );
+    await keyStarted.future;
+    await CacheStore.clearAll();
+    keyGate.complete(base64Encode(List<int>.filled(32, 7)));
+    await save;
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('jwxt_cache_v2_grades_late-user'), isNull);
+  });
+
+  test('清理后迟到的身份写入会被回滚删除', () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    resetSecureStorageOverridesForTesting();
+    addTearDown(resetSecureStorageOverridesForTesting);
+    final writeStarted = Completer<void>();
+    final writeGate = Completer<void>();
+    secureStorageWriteOverrideForTesting = (key, value) async {
+      if (!writeStarted.isCompleted) writeStarted.complete();
+      await writeGate.future;
+      await secureStorage.write(key: key, value: value);
+    };
+
+    final save = ProfileStore.saveIdentity(
+      username: 'late-user',
+      profile: const Profile(xh: 'late-user', xm: '迟到写入'),
+    );
+    await writeStarted.future;
+    await ProfileStore.clear();
+    writeGate.complete();
+    await save;
+
+    expect(await ProfileStore.read(), isNull);
   });
 
   test('成绩缓存保留成绩与统计字段', () async {

@@ -39,6 +39,7 @@ class _ElectricityPageState extends State<ElectricityPage>
   bool _loadingProjects = false;
   bool _searchingRooms = false;
   bool _bindingRoom = false;
+  bool _unbinding = false;
   bool _loadingMeters = false;
   int _projectsRequestId = 0;
   int _roomsRequestId = 0;
@@ -120,6 +121,12 @@ class _ElectricityPageState extends State<ElectricityPage>
         _error = e.message;
         _loadingProjects = false;
       });
+    } catch (e) {
+      if (!mounted || requestId != _projectsRequestId) return;
+      setState(() {
+        _error = '加载项目失败：$e';
+        _loadingProjects = false;
+      });
     }
   }
 
@@ -157,19 +164,38 @@ class _ElectricityPageState extends State<ElectricityPage>
         _error = e.message;
         _searchingRooms = false;
       });
+    } catch (e) {
+      if (!mounted || requestId != _roomsRequestId) return;
+      setState(() {
+        _error = '查找宿舍失败：$e';
+        _searchingRooms = false;
+      });
     }
   }
 
   Future<void> _bindRoom(ElectricityRoom room) async {
+    final generation = ElectricityStore.generation;
     setState(() {
       _bindingRoom = true;
       _error = null;
     });
     try {
       final token = await _client.createRoomToken(room);
-      final binding = ElectricityBinding.fromRoom(room, token);
-      await ElectricityStore.save(binding);
       if (!mounted) return;
+      if (generation != ElectricityStore.generation) {
+        setState(() => _bindingRoom = false);
+        return;
+      }
+      final binding = ElectricityBinding.fromRoom(room, token);
+      final saved = await ElectricityStore.save(
+        binding,
+        expectedGeneration: generation,
+      );
+      if (!mounted) return;
+      if (!saved) {
+        setState(() => _bindingRoom = false);
+        return;
+      }
       setState(() {
         _roomsRequestId++;
         _metersRequestId++;
@@ -232,10 +258,22 @@ class _ElectricityPageState extends State<ElectricityPage>
         _loadingMeters = false;
         _sessionInvalid = e.sessionInvalid;
       });
+    } catch (e) {
+      if (!mounted ||
+          requestId != _metersRequestId ||
+          _binding?.token != binding.token) {
+        return;
+      }
+      setState(() {
+        _error = '读取电表失败：$e';
+        _loadingMeters = false;
+        _sessionInvalid = false;
+      });
     }
   }
 
   Future<void> _unbind() async {
+    if (_unbinding) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -253,10 +291,21 @@ class _ElectricityPageState extends State<ElectricityPage>
         ],
       ),
     );
-    if (ok != true) return;
-    await ElectricityStore.clear();
+    if (ok != true || !mounted || _unbinding) return;
+    setState(() => _unbinding = true);
+    try {
+      await ElectricityStore.clear();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _unbinding = false;
+        _error = '清除电费绑定失败：$e';
+      });
+      return;
+    }
     if (!mounted) return;
     setState(() {
+      _unbinding = false;
       _roomsRequestId++;
       _metersRequestId++;
       _binding = null;
@@ -363,12 +412,19 @@ class _ElectricityPageState extends State<ElectricityPage>
           if (_binding != null)
             PopupMenuButton<String>(
               onSelected: (value) {
-                if (value == 'unbind') unawaited(_unbind());
+                if (value == 'unbind' && !_unbinding) unawaited(_unbind());
                 if (value == 'official') unawaited(_copyOfficialPage());
               },
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: 'unbind', child: Text('更换宿舍')),
-                PopupMenuItem(value: 'official', child: Text('复制官方缴费链接')),
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'unbind',
+                  enabled: !_unbinding,
+                  child: const Text('更换宿舍'),
+                ),
+                const PopupMenuItem(
+                  value: 'official',
+                  child: Text('复制官方缴费链接'),
+                ),
               ],
             ),
         ],
@@ -715,7 +771,10 @@ class _ElectricityPageState extends State<ElectricityPage>
                       ],
                     ),
                   ),
-                  TextButton(onPressed: _unbind, child: const Text('更换宿舍')),
+                  TextButton(
+                    onPressed: _unbinding ? null : _unbind,
+                    child: const Text('更换宿舍'),
+                  ),
                 ],
               ),
             ),
@@ -727,7 +786,10 @@ class _ElectricityPageState extends State<ElectricityPage>
               title: '绑定已失效',
               message: _error ?? '房间令牌已过期，请重新绑定宿舍。',
               tone: _StatusTone.error,
-              action: TextButton(onPressed: _unbind, child: const Text('重新绑定')),
+              action: TextButton(
+                onPressed: _unbinding ? null : _unbind,
+                child: const Text('重新绑定'),
+              ),
             ),
           ] else if (_error != null) ...[
             const SizedBox(height: 12),

@@ -146,7 +146,7 @@ void main() {
     expect(plain.text, isEmpty);
   });
 
-  test('拒绝非 http/https 资源协议与协议降级重定向', () async {
+  test('拒绝非 http/https 资源协议', () async {
     final client = JwxtClient(baseUrl: 'http://127.0.0.1:${sameHostServer.port}');
     addTearDown(client.close);
 
@@ -169,6 +169,36 @@ void main() {
     final res = await client.get('http://127.0.0.1:${otherHostServer.port}/target');
     expect(res.statusCode, 200);
     expect(res.text, isEmpty);
+  });
+
+  test('拒绝 HTTPS 降级到 HTTP 的重定向', () {
+    final downgrade = JwxtClient.checkRedirect(
+      Uri.parse('https://jwxt.example/login'),
+      Uri.parse('http://jwxt.example/home'),
+      hasBody: false,
+      verb: 'GET',
+    );
+    expect(downgrade?.code, 'UNTRUSTED_REDIRECT');
+    expect(downgrade?.message, contains('HTTPS'));
+
+    expect(
+      JwxtClient.checkRedirect(
+        Uri.parse('https://jwxt.example/a'),
+        Uri.parse('https://jwxt.example/b'),
+        hasBody: false,
+        verb: 'GET',
+      ),
+      isNull,
+    );
+    expect(
+      JwxtClient.checkRedirect(
+        Uri.parse('http://jwxt.example/a'),
+        Uri.parse('https://jwxt.example/b'),
+        hasBody: false,
+        verb: 'GET',
+      ),
+      isNull,
+    );
   });
 
   test('跨主机 POST 重定向会被拒绝，表单内容不会发往目标站点', () async {

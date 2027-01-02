@@ -20,7 +20,7 @@ class SessionStore {
 
   static Future<void> _writeCookies(Map<String, String> cookies) async {
     try {
-      await secureStorage.write(key: _cookiesKey, value: jsonEncode(cookies));
+      await writeSecure(_cookiesKey, jsonEncode(cookies));
     } catch (error) {
       // 安全存储不可用时不影响本次登录，只是下次需要重新登录。
       debugPrint('保存登录会话失败：$error');
@@ -28,9 +28,10 @@ class SessionStore {
   }
 
   static Future<Map<String, String>> readCookies() async {
+    // 安全存储读取异常向上抛出，由启动流程决定保留数据并重试。
+    final raw = await readSecure(_cookiesKey);
+    if (raw == null || raw.isEmpty) return {};
     try {
-      final raw = await secureStorage.read(key: _cookiesKey);
-      if (raw == null || raw.isEmpty) return {};
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return {};
       final cookies = <String, String>{};
@@ -83,7 +84,7 @@ class SessionStore {
 
   static Future<void> _deleteCookies() async {
     try {
-      await secureStorage.delete(key: _cookiesKey);
+      await deleteSecure(_cookiesKey);
     } catch (error) {
       debugPrint('清除登录会话失败：$error');
     }

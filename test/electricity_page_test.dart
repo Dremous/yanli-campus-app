@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yanli_campus/core/secure_storage.dart';
 import 'package:yanli_campus/electricity/electricity_client.dart';
 import 'package:yanli_campus/electricity/electricity_models.dart';
 import 'package:yanli_campus/electricity/electricity_store.dart';
@@ -108,6 +109,56 @@ class _RacingSearchClient extends ElectricityClient {
     final completer = Completer<List<ElectricityRoom>>();
     pending[roomNo] = completer;
     return completer.future;
+  }
+}
+
+class _ThrowingProjectsClient extends ElectricityClient {
+  @override
+  void close() {}
+
+  @override
+  Future<List<ElectricityProject>> searchProjects() async {
+    throw StateError('unexpected');
+  }
+}
+
+class _PendingBindClient extends ElectricityClient {
+  final tokenGate = Completer<String>();
+
+  @override
+  void close() {}
+
+  @override
+  Future<List<ElectricityProject>> searchProjects() async {
+    return const [ElectricityProject(id: 'p1', name: '项目一')];
+  }
+
+  @override
+  Future<List<ElectricityRoom>> searchRooms({
+    required String roomNo,
+    required String projectId,
+  }) async {
+    return [_room(id: 'r1', roomNo: roomNo)];
+  }
+
+  @override
+  Future<String> createRoomToken(ElectricityRoom room) => tokenGate.future;
+}
+
+class _StaticMeterClient extends ElectricityClient {
+  @override
+  void close() {}
+
+  @override
+  Future<List<ElectricityMeter>> loadMeters(String token) async {
+    return [
+      _meter(
+        meterId: 'm-1',
+        roomId: 'r-1',
+        roomNo: '1#南-1-101',
+        balance: 10,
+      ),
+    ];
   }
 }
 
@@ -236,5 +287,90 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('1#南-1-101'), findsNothing);
+  });
+
+  testWidgets('加载项目出现非预期异常时恢复状态并显示错误', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    await tester.pumpWidget(
+      MaterialApp(home: ElectricityPage(client: _ThrowingProjectsClient())),
+    );
+    await _pumpFrames(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('加载项目失败'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('清理绑定后旧绑定请求不会重新写回电费绑定', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    final fake = _PendingBindClient();
+    await tester.pumpWidget(
+      MaterialApp(home: ElectricityPage(client: fake)),
+    );
+    await _pumpFrames(tester);
+    await tester.enterText(find.byType(TextField), '1#南-1-101');
+    await tester.tap(find.text('查找宿舍'));
+    await _pumpFrames(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ListTile),
+        matching: find.text('1#南-1-101'),
+      ),
+    );
+    await _pumpFrames(tester);
+
+    await ElectricityStore.clear();
+    fake.tokenGate.complete('stale-token');
+    await _pumpFrames(tester);
+
+    expect(await ElectricityStore.read(), isNull);
+    expect(find.text('绑定宿舍'), findsOneWidget);
+  });
+
+  testWidgets('清除绑定失败时保留绑定并显示错误', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    resetSecureStorageOverridesForTesting();
+    addTearDown(resetSecureStorageOverridesForTesting);
+    await ElectricityStore.save(
+      const ElectricityBinding(
+        token: 'token-1',
+        projectId: 'p1',
+        projectName: '项目一',
+        roomId: 'r-1',
+        roomNo: '1#南-1-101',
+        topName: '东区',
+      ),
+    );
+    secureStorageDeleteOverrideForTesting = (_) async {
+      throw StateError('delete failed');
+    };
+
+    await tester.pumpWidget(
+      MaterialApp(home: ElectricityPage(client: _StaticMeterClient())),
+    );
+    await _pumpFrames(tester);
+    expect(find.text('¥ 10.00'), findsWidgets);
+
+    await tester.tap(find.text('更换宿舍').first);
+    await _pumpFrames(tester);
+    await tester.tap(find.text('重新绑定'));
+    await _pumpFrames(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('清除电费绑定失败'), findsOneWidget);
+    expect((await ElectricityStore.read())?.token, 'token-1');
   });
 }

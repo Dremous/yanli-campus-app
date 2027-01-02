@@ -63,7 +63,7 @@ class _HomePageState extends State<HomePage> {
     try {
       final localProfile = widget.session.demo
           ? null
-          : await ProfileStore.read();
+          : await _readCacheSafe('本机身份', ProfileStore.read);
       if (!mounted || epoch != _dataEpoch) return;
       if (widget.session.demo) {
         setState(() {
@@ -81,9 +81,18 @@ class _HomePageState extends State<HomePage> {
       }
 
       final username = widget.session.username;
-      final cachedSchedule = await CacheStore.readSchedule(username);
-      final cachedCalendar = await CacheStore.readCalendar(username);
-      final cachedGrades = await CacheStore.readGrades(username);
+      final cachedSchedule = await _readCacheSafe(
+        '课表',
+        () => CacheStore.readSchedule(username),
+      );
+      final cachedCalendar = await _readCacheSafe(
+        '校历',
+        () => CacheStore.readCalendar(username),
+      );
+      final cachedGrades = await _readCacheSafe(
+        '成绩',
+        () => CacheStore.readGrades(username),
+      );
       if (!mounted || epoch != _dataEpoch) return;
       final applySchedule = _schedule == null && !_loadingSchedule;
       final applyCalendar = _calendar == null && !_loadingCalendar;
@@ -121,6 +130,18 @@ class _HomePageState extends State<HomePage> {
       });
     } catch (error) {
       debugPrint('恢复本地缓存失败：$error');
+    }
+  }
+
+  Future<T?> _readCacheSafe<T>(
+    String label,
+    Future<T?> Function() read,
+  ) async {
+    try {
+      return await read();
+    } catch (error) {
+      debugPrint('恢复$label失败：$error');
+      return null;
     }
   }
 

@@ -39,10 +39,20 @@ class _LoginPageState extends State<LoginPage> {
   void initState() {
     super.initState();
     _error = widget.notice;
-    ProfileStore.read().then((profile) {
+    _prefillSavedUsername();
+  }
+
+  Future<void> _prefillSavedUsername() async {
+    try {
+      final profile = await ProfileStore.read();
+      if (!mounted) return;
       final saved = profile?.username ?? '';
-      if (mounted && saved.isNotEmpty) _username.text = saved;
-    });
+      if (saved.isNotEmpty && _username.text.isEmpty) {
+        _username.text = saved;
+      }
+    } catch (error) {
+      debugPrint('读取已保存学号失败：$error');
+    }
   }
 
   @override

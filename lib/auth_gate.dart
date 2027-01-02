@@ -4,6 +4,7 @@ import 'app_session.dart';
 import 'core/app_version.dart';
 import 'core/cache_store.dart';
 import 'core/profile_store.dart';
+import 'core/secure_storage.dart';
 import 'core/update_service.dart';
 import 'electricity/electricity_store.dart';
 import 'jwxt/client.dart';
@@ -25,6 +26,7 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   AppSession? _session;
   bool _checking = true;
+  String? _restoreError;
   bool _updateCheckStarted = false;
 
   @override
@@ -44,7 +46,10 @@ class _AuthGateState extends State<AuthGate> {
         if (cookies.isNotEmpty) await SessionStore.clearCookies();
         await _clearElectricityBinding();
         if (mounted) {
-          setState(() => _checking = false);
+          setState(() {
+            _checking = false;
+            _restoreError = null;
+          });
           _scheduleUpdateCheck();
         }
         return;
@@ -68,21 +73,41 @@ class _AuthGateState extends State<AuthGate> {
       setState(() {
         _session = session;
         _checking = false;
+        _restoreError = null;
       });
       pendingClient = null;
       _scheduleUpdateCheck();
-    } catch (error) {
+    } on SecureStorageReadException catch (error) {
+      // 读取失败不等于没有会话：保留 Cookie、身份和电费绑定，允许用户重试。
       pendingClient?.onCookiesChanged = null;
       pendingClient?.close();
-      debugPrint('恢复本地会话失败：$error');
-      await _clearElectricityBinding();
+      debugPrint('读取本地登录信息失败：$error');
       if (!mounted) return;
       setState(() {
         _session = null;
         _checking = false;
+        _restoreError = '读取本地登录信息失败，请检查系统安全存储后重试';
       });
-      _scheduleUpdateCheck();
+    } catch (error) {
+      pendingClient?.onCookiesChanged = null;
+      pendingClient?.close();
+      debugPrint('恢复本地会话失败：$error');
+      if (!mounted) return;
+      setState(() {
+        _session = null;
+        _checking = false;
+        _restoreError = '恢复本地登录信息失败，请重试';
+      });
     }
+  }
+
+  void _retryRestore() {
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      _restoreError = null;
+    });
+    _restore();
   }
 
   Future<void> _clearElectricityBinding() async {
@@ -122,6 +147,10 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     if (_checking) return const _LaunchScreen();
+    final restoreError = _restoreError;
+    if (restoreError != null) {
+      return _LaunchScreen(error: restoreError, onRetry: _retryRestore);
+    }
     final session = _session;
     if (session != null) {
       return HomePage(session: session, updateService: widget.updateService);
@@ -131,36 +160,62 @@ class _AuthGateState extends State<AuthGate> {
 }
 
 class _LaunchScreen extends StatelessWidget {
-  const _LaunchScreen();
+  const _LaunchScreen({this.error, this.onRetry});
+
+  final String? error;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final error = this.error;
     return Scaffold(
       body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: Image.asset('assets/app-icon.png', width: 88, height: 88),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              '烟理校园',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.4,
-                color: scheme.primary,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: Image.asset(
+                  'assets/app-icon.png',
+                  width: 88,
+                  height: 88,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 20),
+              Text(
+                '烟理校园',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 18),
+              if (error == null)
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.4,
+                    color: scheme.primary,
+                  ),
+                )
+              else ...[
+                Text(
+                  error,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.5,
+                    color: scheme.onSurface.withValues(alpha: 0.72),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(onPressed: onRetry, child: const Text('重试')),
+              ],
+            ],
+          ),
         ),
       ),
     );

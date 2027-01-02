@@ -316,13 +316,14 @@ class _TableView extends StatelessWidget {
         : (current
               ? scheme.primary.withValues(alpha: dark ? 0.12 : 0.07)
               : null);
+    final columnCount = data.columns.length;
     return DataRow(
       color: rowColor == null ? null : WidgetStatePropertyAll(rowColor),
       cells: [
-        for (var c = 0; c < row.length; c++)
+        for (var c = 0; c < columnCount; c++)
           _calendarCell(
             context,
-            row,
+            c < row.length ? row[c] : '',
             c,
             current: current,
             hasHolidayText: hasHolidayText,
@@ -334,16 +335,15 @@ class _TableView extends StatelessWidget {
 
   DataCell _calendarCell(
     BuildContext context,
-    List<String> row,
+    String cell,
     int index, {
     required bool current,
     required bool hasHolidayText,
     required bool dark,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    final cell = row[index];
     final holiday = index > 0 && data.holidayDates.contains(cell);
-    final note = index == row.length - 1 && hasHolidayText;
+    final note = index == data.columns.length - 1 && hasHolidayText;
     final emphasized = holiday || note || (current && index == 0);
     final color = holiday || note
         ? (dark ? const Color(0xFFFFD180) : const Color(0xFF9A6B00))
